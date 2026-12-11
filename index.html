@@ -828,6 +828,10 @@ Bei süchtigen Jugendlichen nutzt die Aufklärungsarbeit nichts mehr. Eine mögl
       return String(str || '').trim().toLowerCase();
     }
 
+    function getOccurrenceId(textId, sentenceIndex, wordIndex) {
+      return `${textId}::s${sentenceIndex}::w${wordIndex}`;
+    }
+
     function saveState() {
       try {
         localStorage.setItem(KEYS.TEXTS, JSON.stringify(state.texts));
@@ -1047,6 +1051,7 @@ Bei süchtigen Jugendlichen nutzt die Aufklärungsarbeit nichts mehr. Eine mögl
             if (/^[A-Za-zÄÖÜäöüß]+(?:-[A-Za-zÄÖÜäöüß]+)*$/.test(part)) {
               const wIdx = wordIdxInSentence++;
               const tokenId = `tok-${tokenCounter++}`;
+              const occId = getOccurrenceId(activeText.id, sentenceCounter - 1, wIdx);
               totalWords++;
 
               const span = document.createElement('span');
@@ -1054,12 +1059,15 @@ Bei süchtigen Jugendlichen nutzt die Aufklärungsarbeit nichts mehr. Eine mögl
               span.className = 'word-token';
               span.textContent = part;
               span.dataset.key = normalizeKey(part);
+              span.dataset.occId = occId;
               span.dataset.sentenceId = sId;
               span.dataset.wordIndex = String(wIdx);
 
               const wordObj = {
                 tokenId,
+                occId,
                 sentenceId: sId,
+                sentenceIndex: sentenceCounter - 1,
                 wordIndex: wIdx,
                 surface: part,
                 key: normalizeKey(part),
@@ -1094,7 +1102,7 @@ Bei süchtigen Jugendlichen nutzt die Aufklärungsarbeit nichts mehr. Eine mögl
     function refreshAllSavedWordHighlights() {
       document.querySelectorAll('.word-token').forEach(el => {
         el.classList.remove('hl-yellow', 'hl-orange', 'hl-green');
-        const saved = state.savedWords[el.dataset.key];
+        const saved = state.savedWords[el.dataset.occId];
         if (saved && saved.status) {
           if (saved.status === 'yellow') el.classList.add('hl-yellow');
           if (saved.status === 'orange') el.classList.add('hl-orange');
@@ -1146,7 +1154,7 @@ Bei süchtigen Jugendlichen nutzt die Aufklärungsarbeit nichts mehr. Eine mögl
       applyActiveSentenceHighlights(wordObj, null);
       positionPopoverNearElement(targetEl);
 
-      const savedEntry = state.savedWords[wordObj.key];
+      const savedEntry = state.savedWords[wordObj.occId];
       const cacheKey = buildAiCacheKey(wordObj);
 
       // 1. Instant return from lte_ai_cache_v1 unless user clicked ↻ re-analyze
@@ -1795,14 +1803,15 @@ Keep it clear, structured, and concise (3-5 short bullet lines in Georgian).`;
       cancelInlineMeaningEdit();
 
       const key = state.activeSelection.key;
+      const occId = state.activeSelection.occId;
       const cacheKey = buildAiCacheKey(state.activeSelection);
       if (state.aiCache[cacheKey]) {
         state.aiCache[cacheKey].georgianMeaning = val;
       }
 
-      if (state.savedWords[key]) {
-        state.savedWords[key].georgianMeaning = val;
-        state.savedWords[key].updatedAt = Date.now();
+      if (state.savedWords[occId]) {
+        state.savedWords[occId].georgianMeaning = val;
+        state.savedWords[occId].updatedAt = Date.now();
         saveState();
         showToast('ქართული შესატყვისი განახლდა');
       } else {
@@ -1814,20 +1823,15 @@ Keep it clear, structured, and concise (3-5 short bullet lines in Georgian).`;
       if (!state.activeSelection || !state.currentAnalysis) return;
       const wordObj = state.activeSelection;
       const data = state.currentAnalysis;
-      const key = wordObj.key;
-
-      const companionTokens = (data.companionWordIndices || [])
-        .map(n => Number(n))
-        .filter(n => Number.isInteger(n) && n >= 0 && n !== wordObj.wordIndex && wordObj.sentenceWords[n])
-        .map(n => wordObj.sentenceWords[n]);
+      const occId = wordObj.occId;
 
       if (color === 'none') {
-        delete state.savedWords[key];
-        companionTokens.forEach(ct => delete state.savedWords[normalizeKey(ct)]);
+        delete state.savedWords[occId];
         showToast('მონიშვნა მოიხსნა');
       } else {
-        const entryPayload = {
-          key,
+        state.savedWords[occId] = {
+          occId,
+          key: wordObj.key,
           surfaceForm: wordObj.surface,
           baseForm: data.baseForm || wordObj.surface,
           article: data.article || '',
@@ -1838,15 +1842,6 @@ Keep it clear, structured, and concise (3-5 short bullet lines in Georgian).`;
           status: color,
           updatedAt: Date.now()
         };
-        state.savedWords[key] = entryPayload;
-        companionTokens.forEach(ct => {
-          const cKey = normalizeKey(ct);
-          state.savedWords[cKey] = {
-            ...entryPayload,
-            key: cKey,
-            surfaceForm: ct
-          };
-        });
         const labelMap = { yellow: 'ახალი', orange: 'ვსწავლობ', green: 'ნასწავლი' };
         showToast(`მონიშნულია: ${labelMap[color] || color}`);
       }
@@ -2062,7 +2057,7 @@ Keep it clear, structured, and concise (3-5 short bullet lines in Georgian).`;
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
                 ${badgeMap[item.status] || ''}
-                <button onclick="deleteWordFromDrawer('${escapeAttr(item.key)}')" class="text-xs text-slate-400 hover:text-rose-600 px-1" title="წაშლა">&times;</button>
+                <button onclick="deleteWordFromDrawer('${escapeAttr(item.occId || item.key)}')" class="text-xs text-slate-400 hover:text-rose-600 px-1" title="წაშლა">&times;</button>
               </div>
             </div>
             <div class="text-sm font-semibold text-indigo-950">${escapeHtml(item.georgianMeaning)}</div>
@@ -2075,8 +2070,8 @@ Keep it clear, structured, and concise (3-5 short bullet lines in Georgian).`;
       }).join('');
     }
 
-    function deleteWordFromDrawer(key) {
-      delete state.savedWords[key];
+    function deleteWordFromDrawer(id) {
+      delete state.savedWords[id];
       saveState();
       refreshAllSavedWordHighlights();
       updateSavedCounter();
@@ -2153,9 +2148,10 @@ Keep it clear, structured, and concise (3-5 short bullet lines in Georgian).`;
       const total = state.flashcards.length;
       if (total === 0) return;
       const card = state.flashcards[state.fcIdx % total];
-      if (state.savedWords[card.key]) {
-        state.savedWords[card.key].status = status;
-        state.savedWords[card.key].updatedAt = Date.now();
+      const storageKey = card.occId || card.key;
+      if (state.savedWords[storageKey]) {
+        state.savedWords[storageKey].status = status;
+        state.savedWords[storageKey].updatedAt = Date.now();
         saveState();
         refreshAllSavedWordHighlights();
         renderDrawerWordList();

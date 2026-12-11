@@ -1,0 +1,1509 @@
+<!DOCTYPE html>
+<html lang="ka">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>liestexteeinfach — გერმანული ტექსტების ინტერაქტიული საკითხავი</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Georgian:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans Georgian"', '"Inter"', 'sans-serif'],
+            serif: ['"Newsreader"', 'Georgia', 'serif'],
+          },
+          colors: {
+            paper: '#FAF9F6',
+            card: '#FFFFFF',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      font-family: 'Noto Sans Georgian', 'Inter', sans-serif;
+      background-color: #FAF9F6;
+      color: #1E293B;
+    }
+
+    /* Distraction-free reading typography */
+    .reading-prose {
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: 1.28rem;
+      line-height: 1.92;
+      letter-spacing: 0.01em;
+      color: #1E293B;
+    }
+
+    @media (max-width: 640px) {
+      .reading-prose {
+        font-size: 1.15rem;
+        line-height: 1.85;
+      }
+    }
+
+    /* Individual clickable word tokens */
+    .word-token {
+      display: inline;
+      padding: 1px 3px;
+      margin: 0 -1px;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: background-color 0.14s ease, box-shadow 0.14s ease, color 0.14s ease;
+      box-decoration-break: clone;
+      -webkit-box-decoration-break: clone;
+      border-bottom: 2px solid transparent;
+    }
+
+    .word-token:hover {
+      background-color: rgba(79, 70, 229, 0.11);
+    }
+
+    /* Saved status highlights */
+    .hl-yellow {
+      background-color: #FEF08A;
+      border-bottom-color: #EAB308;
+      color: #713F12;
+    }
+    .hl-yellow:hover {
+      background-color: #FDE047;
+    }
+
+    .hl-orange {
+      background-color: #FED7AA;
+      border-bottom-color: #F97316;
+      color: #7C2D12;
+    }
+    .hl-orange:hover {
+      background-color: #FDBA74;
+    }
+
+    .hl-green {
+      background-color: #BBF7D0;
+      border-bottom-color: #22C55E;
+      color: #14532D;
+    }
+    .hl-green:hover {
+      background-color: #86EFAC;
+    }
+
+    /* Active clicked word & linked separable prefix / governed preposition */
+    .word-active-primary {
+      background-color: #E0E7FF !important;
+      color: #1E1B4B !important;
+      outline: 2px solid #4F46E5;
+      outline-offset: 1px;
+      font-weight: 500;
+    }
+
+    .word-active-linked {
+      background-color: #EDE9FE !important;
+      color: #3B0764 !important;
+      border-bottom: 2.5px dashed #7C3AED !important;
+      outline: 1.5px solid rgba(124, 58, 237, 0.45);
+      outline-offset: 1px;
+    }
+
+    /* Subtle sentence context highlight */
+    .sentence-active {
+      background-color: rgba(79, 70, 229, 0.045);
+      border-radius: 6px;
+      box-decoration-break: clone;
+      -webkit-box-decoration-break: clone;
+    }
+
+    /* Floating Popover Dictionary Card */
+    #wordPopover {
+      position: fixed;
+      z-index: 50;
+      width: 360px;
+      max-width: calc(100vw - 24px);
+      background: #FFFFFF;
+      border: 1px solid #E2E8F0;
+      border-radius: 16px;
+      box-shadow: 0 20px 38px -10px rgba(15, 23, 42, 0.18), 0 4px 14px -3px rgba(15, 23, 42, 0.08);
+      transition: opacity 0.16s ease, transform 0.16s ease;
+    }
+
+    #wordPopover.popover-hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(4px) scale(0.98);
+    }
+
+    #wordPopover.popover-visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0) scale(1);
+    }
+
+    /* Directional arrow on popover */
+    #popoverArrow {
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      background: #FFFFFF;
+      border-left: 1px solid #E2E8F0;
+      border-top: 1px solid #E2E8F0;
+      transform: rotate(45deg);
+    }
+
+    #wordPopover[data-placement="bottom"] #popoverArrow {
+      top: -7px;
+      border-left: 1px solid #E2E8F0;
+      border-top: 1px solid #E2E8F0;
+      border-right: none;
+      border-bottom: none;
+    }
+
+    #wordPopover[data-placement="top"] #popoverArrow {
+      bottom: -7px;
+      border-right: 1px solid #E2E8F0;
+      border-bottom: 1px solid #E2E8F0;
+      border-left: none;
+      border-top: none;
+    }
+
+    /* Loading shimmer */
+    @keyframes shimmer {
+      0% { background-position: -200% 0; }
+      100% { background-position: 200% 0; }
+    }
+    .shimmer {
+      background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.3s infinite linear;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-indigo-100 selection:text-indigo-950">
+
+  <!-- Compact Top Header Bar -->
+  <header class="sticky top-0 z-30 bg-[#FAF9F6]/90 backdrop-blur-md border-b border-stone-200/80">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+      <!-- Brand Title -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-xl bg-indigo-600 text-white font-bold text-xs flex items-center justify-center shadow-xs">
+          DE
+        </div>
+        <span class="font-bold text-slate-900 text-base sm:text-lg tracking-tight">liestexteeinfach</span>
+      </div>
+
+      <!-- Header Actions -->
+      <div class="flex items-center gap-2 sm:gap-2.5">
+        <button onclick="openNewTextModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-stone-200 shadow-2xs transition-colors">
+          <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" /></svg>
+          <span>ახალი ტექსტის ჩასმა</span>
+        </button>
+
+        <button onclick="openVocabDrawer()" class="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-2xs transition-colors">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" /></svg>
+          <span>მონიშნული სიტყვები (<span id="savedCountBadge">0</span>)</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Minimalist Single-Column Reading Canvas -->
+  <main class="flex-1 w-full px-4 sm:px-6 py-7 sm:py-10">
+    <article class="max-w-[760px] mx-auto bg-white rounded-3xl border border-stone-200/90 shadow-[0_2px_20px_-6px_rgba(15,23,42,0.06)] px-6 py-8 sm:px-12 sm:py-11">
+
+      <!-- Document Header & Text Switcher -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 mb-7 border-b border-stone-100">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="inline-block w-2 h-2 rounded-full bg-indigo-500"></span>
+            <span class="text-xs font-medium text-slate-400">დააჭირეთ ნებისმიერ სიტყვას განმარტებისთვის</span>
+          </div>
+          <h1 id="activeTextTitle" class="text-xl sm:text-2xl font-bold text-slate-900 mt-1">Text N5</h1>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <select id="textSwitcherSelect" onchange="switchActiveText(this.value)" aria-label="ტექსტის არჩევა" class="text-xs sm:text-sm font-medium bg-stone-50 border border-stone-200 text-slate-700 rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 max-w-[210px]">
+          </select>
+        </div>
+      </div>
+
+      <!-- Interactive German Reading Text -->
+      <div id="readingCanvas" class="reading-prose space-y-5">
+        <!-- Paragraphs, sentences, and clickable word spans rendered dynamically -->
+      </div>
+
+      <!-- Subtle Footer Legend -->
+      <div class="mt-10 pt-5 border-t border-stone-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-yellow-200 border border-yellow-500"></span> ახალი / რთული</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-orange-200 border border-orange-500"></span> ვსწავლობ</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-green-200 border border-green-500"></span> ნასწავლი</span>
+        </div>
+        <span id="wordCountLabel">0 სიტყვა</span>
+      </div>
+    </article>
+  </main>
+
+  <!-- ======================================================================= -->
+  <!-- INLINE FLOATING POPOVER DICTIONARY (APPEARS DIRECTLY NEXT TO WORD)      -->
+  <!-- ======================================================================= -->
+  <div id="wordPopover" class="popover-hidden" data-placement="bottom" role="dialog" aria-modal="false">
+    <div id="popoverArrow"></div>
+
+    <div class="p-4 space-y-3">
+      <!-- Top Row: 1. საწყისი ფორმა, არტიკლი და მართვა -->
+      <div class="flex items-start justify-between gap-2">
+        <div class="space-y-1 min-w-0 flex-1">
+          <!-- Construction Badges (თავსართმოცილებული / მართვა / არტიკლი) -->
+          <div id="popBadgesRow" class="flex flex-wrap items-center gap-1.5">
+            <span id="popArticleChip" class="hidden px-2 py-0.5 rounded-md text-[11px] font-bold"></span>
+            <span id="popSeparableBadge" class="hidden px-2 py-0.5 rounded-md text-[11px] font-semibold bg-violet-100 text-violet-800 border border-violet-200">
+              თავსართმოცილებული
+            </span>
+            <span id="popGovernmentBadge" class="hidden px-2 py-0.5 rounded-md text-[11px] font-semibold bg-sky-100 text-sky-800 border border-sky-200">
+              მართვა
+            </span>
+          </div>
+
+          <!-- Base Form + Full Government Formula -->
+          <div class="flex items-center gap-1.5">
+            <div id="popBaseForm" class="text-base sm:text-[17px] font-bold font-serif text-slate-900 leading-snug break-words">
+              ...
+            </div>
+            <button onclick="pronounceWord()" class="p-1 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors shrink-0" title="მოსმენა">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" /></svg>
+            </button>
+          </div>
+
+          <!-- Linked Construction Note in Sentence (e.g., "წინადადებაში: ... brachten ... / ... führen ... zum") -->
+          <div id="popLinkedPhrase" class="hidden text-[11px] font-medium text-violet-700">
+          </div>
+        </div>
+
+        <button onclick="closePopover()" class="p-1 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors shrink-0" aria-label="დახურვა">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+
+      <!-- Loading Skeleton inside Popover -->
+      <div id="popLoadingState" class="hidden space-y-2 py-1">
+        <div class="h-6 w-3/4 rounded-lg shimmer"></div>
+        <div class="h-14 w-full rounded-xl shimmer"></div>
+      </div>
+
+      <!-- Popover Main Content Body -->
+      <div id="popMainBody" class="space-y-3">
+        <!-- 2. ქართული შესატყვისი (With Inline Edit Icon ✎) -->
+        <div class="pt-0.5">
+          <div id="popMeaningDisplayRow" class="flex items-start justify-between gap-2 group">
+            <div id="popGeorgianMeaning" class="text-[15px] sm:text-base font-bold text-indigo-950 leading-snug">
+              ...
+            </div>
+            <button onclick="startInlineMeaningEdit()" class="p-1 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors shrink-0" title="ქართული მნიშვნელობის შეცვლა">
+              <span class="text-xs leading-none">✎</span>
+            </button>
+          </div>
+
+          <!-- Inline Editor Input (Hidden until ✎ is clicked) -->
+          <div id="popMeaningEditRow" class="hidden flex items-center gap-1.5 mt-1">
+            <input id="popMeaningInput" type="text" onkeydown="handleInlineEditKeydown(event)" class="flex-1 px-2.5 py-1.5 text-sm font-semibold text-slate-900 bg-indigo-50/60 border border-indigo-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="ჩაწერეთ ქართული შესატყვისი..." />
+            <button onclick="saveInlineMeaningEdit()" class="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg">
+              შენახვა
+            </button>
+          </div>
+        </div>
+
+        <!-- 3. წინადადების სრული თარგმანი -->
+        <div class="bg-stone-50/95 border border-stone-200/80 rounded-xl p-2.5">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-0.5">წინადადების სრული თარგმანი</div>
+          <p id="popSentenceTranslation" class="text-xs sm:text-[13px] text-slate-700 leading-relaxed font-medium">
+            ...
+          </p>
+        </div>
+
+        <!-- 4. სიტყვის მონიშვნა (Color Pills) -->
+        <div class="flex items-center justify-between gap-1.5 pt-0.5">
+          <span class="text-[11px] font-medium text-slate-400">მონიშვნა:</span>
+          <div class="flex items-center gap-1.5">
+            <button type="button" data-color="yellow" onclick="applyWordMark('yellow')" class="pop-mark-btn px-2 py-1 rounded-lg text-[11px] font-semibold bg-yellow-100 hover:bg-yellow-200 text-yellow-900 border border-yellow-300 transition-all">
+              ახალი
+            </button>
+            <button type="button" data-color="orange" onclick="applyWordMark('orange')" class="pop-mark-btn px-2 py-1 rounded-lg text-[11px] font-semibold bg-orange-100 hover:bg-orange-200 text-orange-900 border border-orange-300 transition-all">
+              ვსწავლობ
+            </button>
+            <button type="button" data-color="green" onclick="applyWordMark('green')" class="pop-mark-btn px-2 py-1 rounded-lg text-[11px] font-semibold bg-green-100 hover:bg-green-200 text-green-900 border border-green-300 transition-all">
+              ნასწავლი
+            </button>
+            <button type="button" data-color="none" onclick="applyWordMark('none')" class="pop-mark-btn w-6 h-6 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition-colors" title="მონიშვნის მოხსნა">
+              &times;
+            </button>
+          </div>
+        </div>
+
+        <!-- 5. გრამატიკული ნიუანსის ახსნა (Collapsed by Default) -->
+        <div class="pt-1.5 border-t border-slate-100">
+          <button id="popGrammarToggleBtn" type="button" onclick="togglePopoverGrammar()" class="w-full py-1.5 px-2.5 rounded-lg bg-amber-50/70 hover:bg-amber-100/80 border border-amber-200/80 text-amber-900 text-xs font-semibold flex items-center justify-between transition-colors">
+            <span>✨ გრამატიკული ნიუანსის ახსნა</span>
+            <span id="popGrammarChevron" class="text-[10px] text-amber-700">▼</span>
+          </button>
+
+          <div id="popGrammarPanel" class="hidden mt-2 p-2.5 rounded-xl bg-amber-50/60 border border-amber-200/80 text-xs text-slate-800 leading-relaxed whitespace-pre-line max-h-40 overflow-y-auto">
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL: ADD NEW GERMAN TEXT ("ახალი ტექსტის ჩასმა")                      -->
+  <!-- ======================================================================= -->
+  <div id="newTextModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-xl w-full p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h2 class="text-lg font-bold text-slate-900">ახალი გერმანული ტექსტის ჩასმა</h2>
+        <button onclick="closeNewTextModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+
+      <form onsubmit="submitNewText(event)" class="space-y-3.5">
+        <div>
+          <label for="modalTextTitle" class="block text-xs font-semibold text-slate-600 mb-1">სათაური</label>
+          <input id="modalTextTitle" type="text" required placeholder="მაგ: Text N6 — Umwelt und Klima" class="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white" />
+        </div>
+
+        <div>
+          <label for="modalTextContent" class="block text-xs font-semibold text-slate-600 mb-1">გერმანული ტექსტი</label>
+          <textarea id="modalTextContent" rows="8" required placeholder="ჩასვით გერმანული ტექსტი აქ..." class="w-full px-3.5 py-2.5 text-base font-serif bg-[#FAF9F6] border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white leading-relaxed"></textarea>
+        </div>
+
+        <div class="flex items-center justify-between pt-2">
+          <button type="button" onclick="loadSecondSampleText()" class="text-xs font-semibold text-indigo-600 hover:underline">
+            + სანიმუშო B1 ტექსტის ჩასმა
+          </button>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="closeNewTextModal()" class="px-4 py-2 text-xs sm:text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl">
+              გაუქმება
+            </button>
+            <button type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-xs">
+              გახსნა და კითხვა
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- SLIDE-OVER DRAWER: SAVED WORDS, FLASHCARDS & ANKI EXPORT                -->
+  <!-- ======================================================================= -->
+  <div id="vocabDrawerOverlay" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex justify-end">
+    <div class="bg-white w-full max-w-lg h-full shadow-2xl flex flex-col border-l border-slate-200">
+      <!-- Drawer Header -->
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900">მონიშნული სიტყვები</h2>
+          <p class="text-xs text-slate-500">გამეორება ბარათებით და ექსპორტი Anki-სთვის</p>
+        </div>
+        <button onclick="closeVocabDrawer()" class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+
+      <!-- Action Bar: Flashcard Mode & Anki Export -->
+      <div class="px-5 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <button id="drawerFlashcardBtn" onclick="toggleDrawerFlashcards()" class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-2xs transition-colors">
+          გამეორება (Flashcards)
+        </button>
+        <div class="flex items-center gap-1.5">
+          <button onclick="exportAnkiCSV()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-2xs transition-colors">
+            Anki ექსპორტი (CSV)
+          </button>
+          <button onclick="exportAnkiTXT()" class="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl transition-colors">
+            TXT
+          </button>
+        </div>
+      </div>
+
+      <!-- Drawer Body (Flashcard Panel + Word List) -->
+      <div class="flex-1 overflow-y-auto p-5 space-y-4">
+
+        <!-- Embedded Flashcard Widget (Hidden until toggled) -->
+        <div id="drawerFlashcardPanel" class="hidden bg-slate-900 text-white rounded-2xl p-5 space-y-4 shadow-md">
+          <div class="flex items-center justify-between text-xs text-slate-300">
+            <span class="font-semibold text-indigo-300">ბარათებით გამეორება</span>
+            <span id="fcProgressLabel">1 / 1</span>
+          </div>
+
+          <div onclick="flipDrawerCard()" class="cursor-pointer bg-white text-slate-900 rounded-xl p-5 min-h-[180px] flex flex-col justify-between">
+            <div class="text-[11px] text-slate-400 flex justify-between">
+              <span>წინა მხარე</span>
+              <span>დააჭირეთ გადასაბრუნებლად</span>
+            </div>
+
+            <!-- Front -->
+            <div id="fcFrontView" class="my-auto py-3 text-center space-y-2">
+              <div id="fcFrontBase" class="text-xl font-bold font-serif text-slate-900">...</div>
+              <p id="fcFrontSentence" class="text-xs font-serif italic text-slate-500">...</p>
+            </div>
+
+            <!-- Back -->
+            <div id="fcBackView" class="hidden my-auto py-2 text-center space-y-2 border-t border-slate-100">
+              <div id="fcBackMeaning" class="text-lg font-bold text-indigo-900">...</div>
+              <p id="fcBackSentence" class="text-xs text-slate-600">...</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <button onclick="gradeDrawerCard('yellow')" class="py-1.5 rounded-lg bg-yellow-400/20 border border-yellow-400/40 text-yellow-200 text-xs font-semibold">ახალი</button>
+            <button onclick="gradeDrawerCard('orange')" class="py-1.5 rounded-lg bg-orange-400/20 border border-orange-400/40 text-orange-200 text-xs font-semibold">ვსწავლობ</button>
+            <button onclick="gradeDrawerCard('green')" class="py-1.5 rounded-lg bg-emerald-400/20 border border-emerald-400/40 text-emerald-200 text-xs font-semibold">ნასწავლი</button>
+          </div>
+        </div>
+
+        <!-- Filter Pills -->
+        <div class="flex items-center gap-1.5">
+          <button onclick="filterDrawerWords('all')" data-dfilter="all" class="d-filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-white">ყველა</button>
+          <button onclick="filterDrawerWords('yellow')" data-dfilter="yellow" class="d-filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-yellow-100 text-yellow-900">ახალი</button>
+          <button onclick="filterDrawerWords('orange')" data-dfilter="orange" class="d-filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-orange-100 text-orange-900">ვსწავლობ</button>
+          <button onclick="filterDrawerWords('green')" data-dfilter="green" class="d-filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-green-100 text-green-900">ნასწავლი</button>
+        </div>
+
+        <!-- Saved Words List -->
+        <div id="drawerWordsList" class="space-y-3">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Banner -->
+  <div id="toastBanner" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-200">
+    <div id="toastText" class="px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-medium shadow-lg"></div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. STORAGE KEYS & PRE-LOADED TEXT N5 + INSTANT PRE-CACHED ANALYSES
+    // =========================================================================
+    const KEYS = {
+      TEXTS: 'dl_ge_texts_v2',
+      ACTIVE_TEXT: 'dl_ge_active_text_v2',
+      SAVED_WORDS: 'dl_ge_saved_words_v2',
+      ANALYSIS_CACHE: 'dl_ge_analysis_cache_v2'
+    };
+
+    const TEXT_N5 = {
+      id: 'text-n5',
+      title: 'Text N5',
+      content: `Jedes Jahr sterben in Deutschland viele Jugendliche an Überdosis Heroin. Besonders in Großstädten, wie Berlin, Hamburg oder Köln, kann man Heroin in Diskotheken, in Cafés, in der U-Bahn und sogar auf den Schulhöfen kaufen.
+
+Es gibt unterschiedliche Ursachen, die die Jugendlichen zum Heroin führen können. Viele haben Probleme mit ihren Eltern oder in der Schule oder können keine Lehrstelle finden. Was kann man gegen das Rauschgiftproblem tun? Die Rauschgifthändler haben sich perfekt organisiert. Sie versuchen immer neue Kunden zu finden, es fällt ihnen leicht, die Jugendlichen zu finden, die die Drogen ausprobieren möchten. Von der Polizei wurden Kontrollen in Cafés, U-Bahnhöfen und Diskotheken durchgeführt. Diese Kontrollen brachten aber nicht den erwünschten Erfolg.
+
+In Deutschland wurde dabei mit Aufklärungsarbeit begonnen, auch die Medien helfen dabei. Es läuft im Fernsehen ein kurzer Spot mit dem Titel: „Drogen — nein danke.“ Manchmal unterstützen auch Prominente diese Spots, indem sie sich öffentlich gegen den Gebrauch von Drogen aussprechen.
+
+Bei süchtigen Jugendlichen nutzt die Aufklärungsarbeit nichts mehr. Eine mögliche Hilfe für diese Menschen wäre eine Therapie in einer Wohngemeinschaft. Die jungen Leute werden dort von Pädagogen und Therapeuten betreut, sie haben bestimmte Aufgaben zu erfüllen, wie zum Beispiel kochen, einkaufen, saubermachen usw., und auch die Verantwortung für die Gruppe zu übernehmen. Sie müssen lernen, die Schwierigkeiten zu bewältigen und ein anständiges Leben zu führen. Leider gibt es heute nicht genug Therapieplätze. Oft müssen die Jugendlichen lange auf einen Platz warten.`
+    };
+
+    const EXTRA_SAMPLE_TEXT = {
+      id: 'text-sample-b1',
+      title: 'Umweltschutz im Alltag (B1)',
+      content: `Immer mehr Menschen achten heute darauf, im Alltag Energie zu sparen und Müll zu vermeiden. Viele Familien kaufen regionale Produkte ein, weil lange Transportwege das Klima belasten. Außerdem verzichten viele Berufstätige auf das eigene Auto und steigen stattdessen auf öffentliche Verkehrsmittel um.`
+    };
+
+    // Pre-cached rich linguistic analyses for key constructions in Text N5 so clicking them works instantaneously
+    const PRE_CACHED_ANALYSES = {
+      'sterben::Jedes Jahr sterben in Deutschland viele Jugendliche an Überdosis Heroin.': {
+        baseForm: 'sterben an + Dativ',
+        article: '',
+        isNoun: false,
+        isSeparable: false,
+        linkedWordText: '',
+        hasGovernment: true,
+        governmentFormula: 'sterben an + Dativ',
+        linkedPrepositionText: 'an',
+        georgianMeaning: 'გარდაცვალება (რაიმეთი / რაიმეს შედეგად)',
+        sentenceTranslation: 'ყოველწლიურად გერმანიაში ბევრი მოზარდი იღუპება ჰეროინის ზედოზირებით.',
+        grammarNuance: '• ზმნა sterben ითხოვს წინდებულს „an“ + Dativ ბრუნვას, როცა საუბარია სიკვდილის გამომწვევ მიზეზზე ან დაავადებაზე (sterben an Überdosis).\n• ასევე მიაქციეთ ყურადღება: viele Jugendliche — სუბსტანტივირებული ზედსართავი სახელი Nominativ მრავლობით რიცხვში (-e დაბოლოებით).'
+      },
+      'überdosis::Jedes Jahr sterben in Deutschland viele Jugendliche an Überdosis Heroin.': {
+        baseForm: 'die Überdosis (Pl. -dosen)',
+        article: 'die',
+        isNoun: true,
+        isSeparable: false,
+        linkedWordText: '',
+        hasGovernment: false,
+        governmentFormula: '',
+        linkedPrepositionText: '',
+        georgianMeaning: 'ზედოზირება',
+        sentenceTranslation: 'ყოველწლიურად გერმანიაში ბევრი მოზარდი იღუპება ჰეროინის ზედოზირებით.',
+        grammarNuance: '• მდედრობითი სქესის არსებითი სახელი (die Überdosis). წინდებულ „an“-ის შემდეგ დგას Dativ ბრუნვაში, თუმცა ფორმა მხოლობით რიცხვში უცვლელი რჩება.'
+      },
+      'führen::Es gibt unterschiedliche Ursachen, die die Jugendlichen zum Heroin führen können.': {
+        baseForm: 'führen zu + Dativ',
+        article: '',
+        isNoun: false,
+        isSeparable: false,
+        linkedWordText: '',
+        hasGovernment: true,
+        governmentFormula: 'führen zu + Dativ',
+        linkedPrepositionText: 'zum',
+        georgianMeaning: 'მიყვანა, გამოწვევა (რაიმემდე)',
+        sentenceTranslation: 'არსებობს სხვადასხვა მიზეზი, რომლებმაც შეიძლება მოზარდები ჰეროინამდე მიიყვანოს.',
+        grammarNuance: '• ზმნის მართვა: führen zu + Dativ (მიყვანა რაიმემდე). აქ „zum“ არის შემოკლებული ფორმა „zu dem“ (das Heroin → Dativ: dem Heroin).\n• „die“ წინადადების მეორე ნაწილში მიმართებითი ნაცვალსახელია (Relativpronomen), რომელიც მიემართება სიტყვას „Ursachen“.'
+      },
+      'ausprobieren::Sie versuchen immer neue Kunden zu finden, es fällt ihnen leicht, die Jugendlichen zu finden, die die Drogen ausprobieren möchten.': {
+        baseForm: 'aus·probieren (probierte aus, hat ausprobiert)',
+        article: '',
+        isNoun: false,
+        isSeparable: true,
+        linkedWordText: '',
+        hasGovernment: false,
+        governmentFormula: '',
+        linkedPrepositionText: '',
+        georgianMeaning: 'გასინჯვა, გამოცდა, მოსინჯვა',
+        sentenceTranslation: 'ისინი მუდმივად ცდილობენ ახალი კლიენტების პოვნას; მათ უადვილდებათ ისეთი მოზარდების მოძებნა, რომლებსაც ნარკოტიკების გასინჯვა სურთ.',
+        grammarNuance: '• თავსართმოცილებადი ზმნა (trennbares Verb: aus + probieren). მოდალურ ზმნასთან („möchten“) ერთად ინფინიტივის ფორმით დგას წინადადების ბოლოს და თავსართი არ სცილდება.'
+      },
+      'durchgeführt::Von der Polizei wurden Kontrollen in Cafés, U-Bahnhöfen und Diskotheken durchgeführt.': {
+        baseForm: 'durch·führen (führte durch, hat durchgeführt)',
+        article: '',
+        isNoun: false,
+        isSeparable: true,
+        linkedWordText: '',
+        hasGovernment: false,
+        governmentFormula: '',
+        linkedPrepositionText: '',
+        georgianMeaning: 'ჩატარება, განხორციელება',
+        sentenceTranslation: 'პოლიციის მიერ კაფეებში, მეტროს სადგურებსა და დისკოთეკებზე შემოწმებები ჩატარდა.',
+        grammarNuance: '• თავსართმოცილებადი ზმნა „durch·führen“ Partizip II ფორმაში („durchgeführt“) — თავსართ „durch“-სა და ფუძეს შორის ჩასმულია „-ge-“.\n• წინადადება დგას ვნებით გვარში (Vorgangspassiv Präteritum: wurden ... durchgeführt). მოქმედი პირი გადმოცემულია „von + Dativ“-ით (Von der Polizei).'
+      },
+      'aussprechen::Manchmal unterstützen auch Prominente diese Spots, indem sie sich öffentlich gegen den Gebrauch von Drogen aussprechen.': {
+        baseForm: 'sich aus·sprechen gegen + Akkusativ',
+        article: '',
+        isNoun: false,
+        isSeparable: true,
+        linkedWordText: '',
+        hasGovernment: true,
+        governmentFormula: 'sich aus·sprechen gegen + Akkusativ',
+        linkedPrepositionText: 'gegen',
+        georgianMeaning: 'საჯაროდ აზრის გამოთქმა / გამოსვლა (რაიმეს წინააღმდეგ)',
+        sentenceTranslation: 'ზოგჯერ ცნობილი ადამიანებიც უჭერენ მხარს ამ რეკლამებს იმით, რომ საჯაროდ გამოდიან ნარკოტიკების მოხმარების წინააღმდეგ.',
+        grammarNuance: '• კომბინირებული კონსტრუქცია: უკუქცევითი და თავსართმოცილებადი ზმნა „sich aus·sprechen“ + წინდებული „gegen“ + Akkusativ (gegen den Gebrauch).\n• კავშირი „indem“ გამოხატავს მოქმედების ხერხს („იმით, რომ...“) და ზმნას აგზავნის წინადადების ბოლოს.'
+      },
+      'warten::Oft müssen die Jugendlichen lange auf einen Platz warten.': {
+        baseForm: 'warten auf + Akkusativ',
+        article: '',
+        isNoun: false,
+        isSeparable: false,
+        linkedWordText: '',
+        hasGovernment: true,
+        governmentFormula: 'warten auf + Akkusativ',
+        linkedPrepositionText: 'auf',
+        georgianMeaning: 'ლოდინი (ვინმეზე / რაიმეზე)',
+        sentenceTranslation: 'ხშირად მოზარდებს დიდხანს უწევთ ადგილზე (თერაპიის ადგილზე) ლოდინი.',
+        grammarNuance: '• ზმნის მართვა: warten auf + Akkusativ. რადგან „der Platz“ მამრობითი სქესისაა, Akkusativ ბრუნვაში განუსაზღვრელი არტიკლი იღებს ფორმას „einen“ (auf einen Platz).'
+      }
+    };
+
+    let state = {
+      texts: [],
+      activeTextId: 'text-n5',
+      savedWords: {},
+      analysisCache: {},
+      activeSelection: null, // { key, surface, sentence, tokenId, sentenceId }
+      currentAnalysis: null,
+      drawerFilter: 'all',
+      flashcards: [],
+      fcIdx: 0,
+      fcFlipped: false
+    };
+
+    // =========================================================================
+    // 2. INITIALIZATION & STORAGE
+    // =========================================================================
+    function init() {
+      try {
+        const t = localStorage.getItem(KEYS.TEXTS);
+        const aId = localStorage.getItem(KEYS.ACTIVE_TEXT);
+        const sw = localStorage.getItem(KEYS.SAVED_WORDS);
+        const ac = localStorage.getItem(KEYS.ANALYSIS_CACHE);
+
+        state.texts = t ? JSON.parse(t) : [TEXT_N5];
+        if (!Array.isArray(state.texts) || state.texts.length === 0) {
+          state.texts = [TEXT_N5];
+        }
+        state.activeTextId = (aId && state.texts.some(x => x.id === aId)) ? aId : state.texts[0].id;
+        state.savedWords = sw ? JSON.parse(sw) : {};
+        state.analysisCache = ac ? { ...PRE_CACHED_ANALYSES, ...JSON.parse(ac) } : { ...PRE_CACHED_ANALYSES };
+      } catch (e) {
+        state.texts = [TEXT_N5];
+        state.activeTextId = TEXT_N5.id;
+        state.savedWords = {};
+        state.analysisCache = { ...PRE_CACHED_ANALYSES };
+      }
+
+      saveState();
+      renderTextDropdown();
+      renderReadingCanvas();
+      updateSavedCounter();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(KEYS.TEXTS, JSON.stringify(state.texts));
+        localStorage.setItem(KEYS.ACTIVE_TEXT, state.activeTextId);
+        localStorage.setItem(KEYS.SAVED_WORDS, JSON.stringify(state.savedWords));
+        localStorage.setItem(KEYS.ANALYSIS_CACHE, JSON.stringify(state.analysisCache));
+      } catch (e) {
+        console.warn('Storage save skipped:', e);
+      }
+    }
+
+    function normalizeKey(str) {
+      return (str || '').toLowerCase().replace(/^[^a-zA-ZäöüßÄÖÜ]+|[^a-zA-ZäöüßÄÖÜ]+$/g, '');
+    }
+
+    // =========================================================================
+    // 3. TEXT RENDERING & MULTI-PART HIGHLIGHTING
+    // =========================================================================
+    function renderTextDropdown() {
+      const sel = document.getElementById('textSwitcherSelect');
+      sel.innerHTML = '';
+      state.texts.forEach(t => {
+        const opt = document.createElement('option');
+        opt.value = t.id;
+        opt.textContent = t.title;
+        if (t.id === state.activeTextId) opt.selected = true;
+        sel.appendChild(opt);
+      });
+    }
+
+    function switchActiveText(id) {
+      state.activeTextId = id;
+      closePopover();
+      saveState();
+      renderReadingCanvas();
+    }
+
+    function renderReadingCanvas() {
+      const textObj = state.texts.find(t => t.id === state.activeTextId) || state.texts[0];
+      if (!textObj) return;
+
+      document.getElementById('activeTextTitle').textContent = textObj.title;
+      const canvas = document.getElementById('readingCanvas');
+      canvas.innerHTML = '';
+
+      const paragraphs = textObj.content.split(/\n\s*\n/);
+      let wordCount = 0;
+      let sCounter = 0;
+      let tCounter = 0;
+
+      paragraphs.forEach(para => {
+        const trimmed = para.trim();
+        if (!trimmed) return;
+
+        const p = document.createElement('p');
+        const sentences = trimmed.match(/[^.!?]+[.!?]+["”„»]*\s*|[^.!?]+$/g) || [trimmed];
+
+        sentences.forEach(rawSentence => {
+          const sId = `s-${sCounter++}`;
+          const sSpan = document.createElement('span');
+          sSpan.id = sId;
+          sSpan.className = 'sentence-node';
+          const cleanSentence = rawSentence.trim();
+
+          // Split into German words (supporting umlauts, ß, and hyphens like U-Bahn) and punctuation
+          const tokens = rawSentence.split(/([A-Za-zÄÖÜäöüß]+(?:-[A-Za-zÄÖÜäöüß]+)*)/g);
+
+          tokens.forEach(tok => {
+            if (!tok) return;
+
+            if (/^[A-Za-zÄÖÜäöüß]+(?:-[A-Za-zÄÖÜäöüß]+)*$/.test(tok)) {
+              wordCount++;
+              const tId = `w-${tCounter++}`;
+              const key = normalizeKey(tok);
+
+              const span = document.createElement('span');
+              span.id = tId;
+              span.textContent = tok;
+              span.dataset.key = key;
+              span.dataset.surface = tok;
+              span.dataset.sentenceId = sId;
+              span.className = 'word-token';
+
+              // Apply saved color mark if present
+              const saved = state.savedWords[key];
+              if (saved && saved.status && saved.status !== 'none') {
+                span.classList.add(`hl-${saved.status}`);
+              }
+
+              span.addEventListener('click', (e) => {
+                e.stopPropagation();
+                onWordClicked(span, {
+                  key,
+                  surface: tok,
+                  sentence: cleanSentence,
+                  tokenId: tId,
+                  sentenceId: sId
+                });
+              });
+
+              sSpan.appendChild(span);
+            } else {
+              sSpan.appendChild(document.createTextNode(tok));
+            }
+          });
+
+          p.appendChild(sSpan);
+        });
+
+        canvas.appendChild(p);
+      });
+
+      document.getElementById('wordCountLabel').textContent = `${wordCount} სიტყვა`;
+    }
+
+    /**
+     * Highlights the clicked word AND simultaneously highlights any linked
+     * separated prefix (trennbares Verb) or governed preposition (Rektion) in the same sentence.
+     */
+    function applyActiveSentenceHighlights(wordObj, analysis) {
+      clearActiveHighlights();
+
+      const primaryEl = document.getElementById(wordObj.tokenId);
+      const sentenceEl = document.getElementById(wordObj.sentenceId);
+
+      if (primaryEl) primaryEl.classList.add('word-active-primary');
+      if (sentenceEl) sentenceEl.classList.add('sentence-active');
+
+      if (!sentenceEl || !analysis) return;
+
+      const linkedTargets = [];
+      if (analysis.isSeparable && analysis.linkedWordText) {
+        linkedTargets.push(normalizeKey(analysis.linkedWordText));
+      }
+      if (analysis.hasGovernment && analysis.linkedPrepositionText) {
+        linkedTargets.push(normalizeKey(analysis.linkedPrepositionText));
+      }
+
+      if (linkedTargets.length > 0) {
+        const sentenceTokens = sentenceEl.querySelectorAll('.word-token');
+        sentenceTokens.forEach(tokEl => {
+          if (tokEl.id === wordObj.tokenId) return;
+          const k = tokEl.dataset.key;
+          if (linkedTargets.includes(k)) {
+            tokEl.classList.add('word-active-linked');
+          }
+        });
+      }
+    }
+
+    function clearActiveHighlights() {
+      document.querySelectorAll('.word-active-primary').forEach(el => el.classList.remove('word-active-primary'));
+      document.querySelectorAll('.word-active-linked').forEach(el => el.classList.remove('word-active-linked'));
+      document.querySelectorAll('.sentence-active').forEach(el => el.classList.remove('sentence-active'));
+    }
+
+    function refreshAllSavedWordHighlights() {
+      document.querySelectorAll('.word-token').forEach(el => {
+        el.classList.remove('hl-yellow', 'hl-orange', 'hl-green');
+        const entry = state.savedWords[el.dataset.key];
+        if (entry && entry.status && entry.status !== 'none') {
+          el.classList.add(`hl-${entry.status}`);
+        }
+      });
+    }
+
+    // =========================================================================
+    // 4. FLOATING POPOVER POSITIONING & WORD ANALYSIS FLOW
+    // =========================================================================
+    async function onWordClicked(targetEl, wordObj) {
+      state.activeSelection = wordObj;
+      state.currentAnalysis = null;
+
+      // Reset popover sub-states
+      cancelInlineMeaningEdit();
+      document.getElementById('popGrammarPanel').classList.add('hidden');
+      document.getElementById('popGrammarChevron').textContent = '▼';
+
+      // Initial highlight of clicked word + sentence
+      applyActiveSentenceHighlights(wordObj, null);
+
+      // Position popover immediately next to the clicked word
+      positionPopoverNearElement(targetEl);
+
+      const cacheKey = `${wordObj.key}::${wordObj.sentence}`;
+      const cached = state.analysisCache[cacheKey];
+      const savedEntry = state.savedWords[wordObj.key];
+
+      if (cached) {
+        const merged = {
+          ...cached,
+          georgianMeaning: savedEntry ? savedEntry.georgianMeaning : cached.georgianMeaning
+        };
+        renderPopoverData(wordObj, merged, savedEntry);
+        applyActiveSentenceHighlights(wordObj, merged);
+        positionPopoverNearElement(targetEl);
+        return;
+      }
+
+      // Show loading state inside popover while calling Gemini API
+      showPopoverLoading(wordObj);
+      positionPopoverNearElement(targetEl);
+
+      try {
+        const result = await analyzeWordWithGemini(wordObj.surface, wordObj.sentence);
+        state.analysisCache[cacheKey] = result;
+        saveState();
+
+        // Only render if user hasn't clicked a different word meanwhile
+        if (state.activeSelection && state.activeSelection.tokenId === wordObj.tokenId) {
+          const merged = {
+            ...result,
+            georgianMeaning: savedEntry ? savedEntry.georgianMeaning : result.georgianMeaning
+          };
+          renderPopoverData(wordObj, merged, savedEntry);
+          applyActiveSentenceHighlights(wordObj, merged);
+          positionPopoverNearElement(targetEl);
+        }
+      } catch (err) {
+        if (state.activeSelection && state.activeSelection.tokenId === wordObj.tokenId) {
+          const fallback = {
+            baseForm: savedEntry ? savedEntry.baseForm : wordObj.surface,
+            article: '',
+            isNoun: false,
+            isSeparable: false,
+            linkedWordText: '',
+            hasGovernment: false,
+            governmentFormula: '',
+            linkedPrepositionText: '',
+            georgianMeaning: savedEntry ? savedEntry.georgianMeaning : 'მნიშვნელობა ვერ ჩაიტვირთა (დააჭირეთ ✎)',
+            sentenceTranslation: 'წინადადების თარგმანი დროებით მიუწვდომელია.',
+            grammarNuance: 'გრამატიკული ანალიზი ვერ ჩაიტვირთა.'
+          };
+          renderPopoverData(wordObj, fallback, savedEntry);
+          positionPopoverNearElement(targetEl);
+        }
+      }
+    }
+
+    function positionPopoverNearElement(targetEl) {
+      const popover = document.getElementById('wordPopover');
+      const arrow = document.getElementById('popoverArrow');
+
+      popover.classList.remove('popover-hidden');
+      popover.classList.add('popover-visible');
+
+      const rect = targetEl.getBoundingClientRect();
+      const popWidth = popover.offsetWidth || 360;
+      const popHeight = popover.offsetHeight || 260;
+      const margin = 12;
+
+      // Horizontal centering relative to clicked word, clamped to viewport
+      let left = rect.left + rect.width / 2 - popWidth / 2;
+      left = Math.max(margin, Math.min(left, window.innerWidth - popWidth - margin));
+
+      // Prefer placing below word; flip above if bottom overflows viewport
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const spaceAbove = rect.top;
+      let top;
+      let placement = 'bottom';
+
+      if (spaceBelow >= popHeight + 14 || spaceBelow >= spaceAbove) {
+        top = rect.bottom + 10;
+        placement = 'bottom';
+      } else {
+        top = Math.max(margin, rect.top - popHeight - 10);
+        placement = 'top';
+      }
+
+      popover.style.left = `${Math.round(left)}px`;
+      popover.style.top = `${Math.round(top)}px`;
+      popover.dataset.placement = placement;
+
+      // Point arrow accurately toward the center of the clicked word
+      const wordCenterX = rect.left + rect.width / 2;
+      const arrowLeft = Math.max(16, Math.min(wordCenterX - left - 6, popWidth - 28));
+      arrow.style.left = `${Math.round(arrowLeft)}px`;
+    }
+
+    function showPopoverLoading(wordObj) {
+      document.getElementById('popBaseForm').textContent = wordObj.surface;
+      document.getElementById('popArticleChip').classList.add('hidden');
+      document.getElementById('popSeparableBadge').classList.add('hidden');
+      document.getElementById('popGovernmentBadge').classList.add('hidden');
+      document.getElementById('popLinkedPhrase').classList.add('hidden');
+
+      document.getElementById('popLoadingState').classList.remove('hidden');
+      document.getElementById('popMainBody').classList.add('hidden');
+    }
+
+    function renderPopoverData(wordObj, data, savedEntry) {
+      state.currentAnalysis = data;
+
+      document.getElementById('popLoadingState').classList.add('hidden');
+      document.getElementById('popMainBody').classList.remove('hidden');
+
+      // 1. Base Form, Article & Government
+      const baseFormEl = document.getElementById('popBaseForm');
+      const articleChip = document.getElementById('popArticleChip');
+      const sepBadge = document.getElementById('popSeparableBadge');
+      const govBadge = document.getElementById('popGovernmentBadge');
+      const linkedPhraseEl = document.getElementById('popLinkedPhrase');
+
+      // Article chip styling for nouns
+      const art = (data.article || '').trim().toLowerCase();
+      if (data.isNoun && (art === 'der' || art === 'die' || art === 'das')) {
+        articleChip.classList.remove('hidden');
+        articleChip.textContent = art;
+        articleChip.className = 'px-2 py-0.5 rounded-md text-[11px] font-bold ';
+        if (art === 'der') articleChip.className += 'bg-blue-100 text-blue-800';
+        else if (art === 'die') articleChip.className += 'bg-rose-100 text-rose-800';
+        else if (art === 'das') articleChip.className += 'bg-emerald-100 text-emerald-800';
+      } else {
+        articleChip.classList.add('hidden');
+      }
+
+      // Separable verb badge
+      if (data.isSeparable) {
+        sepBadge.classList.remove('hidden');
+      } else {
+        sepBadge.classList.add('hidden');
+      }
+
+      // Government (Rektion) badge
+      if (data.hasGovernment) {
+        govBadge.classList.remove('hidden');
+      } else {
+        govBadge.classList.add('hidden');
+      }
+
+      // Display full dictionary baseForm (including government formula if present)
+      let displayBase = data.baseForm || wordObj.surface;
+      if (data.hasGovernment && data.governmentFormula && !displayBase.includes('+')) {
+        displayBase = data.governmentFormula;
+      }
+      baseFormEl.textContent = displayBase;
+
+      // Show linked word indicator if separated prefix or preposition was found in the sentence
+      const linkedParts = [];
+      if (data.isSeparable && data.linkedWordText) {
+        linkedParts.push(`მოცილებული ნაწილი: „${data.linkedWordText}“`);
+      }
+      if (data.hasGovernment && data.linkedPrepositionText) {
+        linkedParts.push(`მართული წინდებული: „${data.linkedPrepositionText}“`);
+      }
+      if (linkedParts.length > 0) {
+        linkedPhraseEl.textContent = linkedParts.join(' • ');
+        linkedPhraseEl.classList.remove('hidden');
+      } else {
+        linkedPhraseEl.classList.add('hidden');
+      }
+
+      // 2. Georgian Meaning
+      document.getElementById('popGeorgianMeaning').textContent = data.georgianMeaning || '—';
+
+      // 3. Full Sentence Translation
+      document.getElementById('popSentenceTranslation').textContent = data.sentenceTranslation || '—';
+
+      // 4. Highlight button active state
+      const currentStatus = savedEntry ? savedEntry.status : 'none';
+      document.querySelectorAll('.pop-mark-btn').forEach(btn => {
+        if (btn.dataset.color === currentStatus && currentStatus !== 'none') {
+          btn.classList.add('ring-2', 'ring-indigo-500', 'ring-offset-1');
+        } else {
+          btn.classList.remove('ring-2', 'ring-indigo-500', 'ring-offset-1');
+        }
+      });
+
+      // 5. Grammar Nuance Text (stored ready, but kept collapsed until clicked)
+      document.getElementById('popGrammarPanel').textContent =
+        data.grammarNuance || 'ამ სიტყვისთვის დამატებითი გრამატიკული ნიუანსი არ გამოიკვეთა.';
+    }
+
+    function closePopover() {
+      const popover = document.getElementById('wordPopover');
+      popover.classList.remove('popover-visible');
+      popover.classList.add('popover-hidden');
+      clearActiveHighlights();
+      state.activeSelection = null;
+    }
+
+    // Close popover when clicking outside or pressing Escape
+    document.addEventListener('click', (e) => {
+      const popover = document.getElementById('wordPopover');
+      if (popover.classList.contains('popover-hidden')) return;
+      if (!popover.contains(e.target) && !e.target.classList.contains('word-token')) {
+        closePopover();
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closePopover();
+        closeNewTextModal();
+        closeVocabDrawer();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      if (state.activeSelection) {
+        const el = document.getElementById(state.activeSelection.tokenId);
+        if (el) positionPopoverNearElement(el);
+      }
+    });
+
+    // =========================================================================
+    // 5. GEMINI API INTEGRATION (SEPARABLE VERBS, GOVERNMENT & GEORGIAN)
+    // =========================================================================
+    async function analyzeWordWithGemini(surfaceWord, sentence) {
+      // The AI request runs server-side in a Netlify Function (AI Gateway), so no API key lives in the browser.
+      let delay = 1000;
+      for (let attempt = 0; attempt <= 2; attempt++) {
+        try {
+          const res = await fetch('/api/analyze-word', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ word: surfaceWord, sentence })
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          if (!data || !data.georgianMeaning) throw new Error('Empty response');
+          return data;
+        } catch (err) {
+          if (attempt === 2) throw err;
+          await new Promise(r => setTimeout(r, delay));
+          delay *= 2;
+        }
+      }
+    }
+
+    // =========================================================================
+    // 6. INLINE MEANING EDITING, COLOR MARKING & OPTIONAL GRAMMAR TOGGLE
+    // =========================================================================
+    function startInlineMeaningEdit() {
+      const currentMeaning = document.getElementById('popGeorgianMeaning').textContent.trim();
+      document.getElementById('popMeaningDisplayRow').classList.add('hidden');
+      document.getElementById('popMeaningEditRow').classList.remove('hidden');
+      const input = document.getElementById('popMeaningInput');
+      input.value = currentMeaning === '—' ? '' : currentMeaning;
+      input.focus();
+      input.select();
+    }
+
+    function cancelInlineMeaningEdit() {
+      document.getElementById('popMeaningEditRow').classList.add('hidden');
+      document.getElementById('popMeaningDisplayRow').classList.remove('hidden');
+    }
+
+    function handleInlineEditKeydown(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        saveInlineMeaningEdit();
+      } else if (e.key === 'Escape') {
+        e.stopPropagation();
+        cancelInlineMeaningEdit();
+      }
+    }
+
+    function saveInlineMeaningEdit() {
+      const val = document.getElementById('popMeaningInput').value.trim();
+      if (!val || !state.activeSelection || !state.currentAnalysis) {
+        cancelInlineMeaningEdit();
+        return;
+      }
+
+      state.currentAnalysis.georgianMeaning = val;
+      document.getElementById('popGeorgianMeaning').textContent = val;
+      cancelInlineMeaningEdit();
+
+      // Update cache & saved word if already marked
+      const key = state.activeSelection.key;
+      const cacheKey = `${key}::${state.activeSelection.sentence}`;
+      if (state.analysisCache[cacheKey]) {
+        state.analysisCache[cacheKey].georgianMeaning = val;
+      }
+
+      if (state.savedWords[key]) {
+        state.savedWords[key].georgianMeaning = val;
+        state.savedWords[key].updatedAt = Date.now();
+      } else {
+        // Automatically save with yellow mark when user customizes meaning
+        applyWordMark('yellow');
+        return;
+      }
+
+      saveState();
+      showToast('ქართული მნიშვნელობა განახლდა');
+    }
+
+    function applyWordMark(color) {
+      if (!state.activeSelection || !state.currentAnalysis) return;
+      const wordObj = state.activeSelection;
+      const data = state.currentAnalysis;
+      const key = wordObj.key;
+
+      if (color === 'none') {
+        delete state.savedWords[key];
+        // Also clear linked prefix/preposition if saved under same construction
+        if (data.linkedWordText) delete state.savedWords[normalizeKey(data.linkedWordText)];
+        if (data.linkedPrepositionText) delete state.savedWords[normalizeKey(data.linkedPrepositionText)];
+        showToast('მონიშვნა მოიხსნა');
+      } else {
+        const displayBase = (data.hasGovernment && data.governmentFormula && !data.baseForm.includes('+'))
+          ? data.governmentFormula
+          : (data.baseForm || wordObj.surface);
+
+        state.savedWords[key] = {
+          key,
+          surfaceForm: wordObj.surface,
+          baseForm: displayBase,
+          article: data.article || '',
+          georgianMeaning: data.georgianMeaning || '',
+          sentence: wordObj.sentence,
+          sentenceTranslation: data.sentenceTranslation || '',
+          status: color,
+          updatedAt: Date.now()
+        };
+
+        // Also highlight the linked separated prefix in the text if separable verb
+        if (data.isSeparable && data.linkedWordText) {
+          const linkedKey = normalizeKey(data.linkedWordText);
+          if (linkedKey) {
+            state.savedWords[linkedKey] = {
+              ...state.savedWords[key],
+              key: linkedKey,
+              surfaceForm: data.linkedWordText
+            };
+          }
+        }
+
+        showToast('სიტყვა მონიშნულია და შენახულია');
+      }
+
+      saveState();
+      refreshAllSavedWordHighlights();
+      updateSavedCounter();
+
+      // Update active pill ring inside popover
+      document.querySelectorAll('.pop-mark-btn').forEach(btn => {
+        if (btn.dataset.color === color && color !== 'none') {
+          btn.classList.add('ring-2', 'ring-indigo-500', 'ring-offset-1');
+        } else {
+          btn.classList.remove('ring-2', 'ring-indigo-500', 'ring-offset-1');
+        }
+      });
+
+      const el = document.getElementById(wordObj.tokenId);
+      if (el) positionPopoverNearElement(el);
+    }
+
+    function togglePopoverGrammar() {
+      const panel = document.getElementById('popGrammarPanel');
+      const chevron = document.getElementById('popGrammarChevron');
+      const isHidden = panel.classList.contains('hidden');
+
+      if (isHidden) {
+        panel.classList.remove('hidden');
+        chevron.textContent = '▲';
+      } else {
+        panel.classList.add('hidden');
+        chevron.textContent = '▼';
+      }
+
+      if (state.activeSelection) {
+        const el = document.getElementById(state.activeSelection.tokenId);
+        if (el) positionPopoverNearElement(el);
+      }
+    }
+
+    function pronounceWord() {
+      if (!state.activeSelection || !('speechSynthesis' in window)) return;
+      const raw = (state.currentAnalysis?.baseForm || state.activeSelection.surface)
+        .replace(/·/g, '')
+        .replace(/\(.*?\)/g, '')
+        .replace(/\+.*$/, '')
+        .trim();
+      const utter = new SpeechSynthesisUtterance(raw);
+      utter.lang = 'de-DE';
+      utter.rate = 0.92;
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(utter);
+    }
+
+    // =========================================================================
+    // 7. NEW TEXT MODAL
+    // =========================================================================
+    function openNewTextModal() {
+      closePopover();
+      document.getElementById('newTextModal').classList.remove('hidden');
+      document.getElementById('modalTextTitle').focus();
+    }
+
+    function closeNewTextModal() {
+      document.getElementById('newTextModal').classList.add('hidden');
+    }
+
+    function loadSecondSampleText() {
+      document.getElementById('modalTextTitle').value = EXTRA_SAMPLE_TEXT.title;
+      document.getElementById('modalTextContent').value = EXTRA_SAMPLE_TEXT.content;
+    }
+
+    function submitNewText(e) {
+      e.preventDefault();
+      const title = document.getElementById('modalTextTitle').value.trim();
+      const content = document.getElementById('modalTextContent').value.trim();
+      if (!title || !content) return;
+
+      const newObj = {
+        id: 'txt-' + Date.now(),
+        title,
+        content
+      };
+
+      state.texts.unshift(newObj);
+      state.activeTextId = newObj.id;
+      saveState();
+
+      document.getElementById('modalTextTitle').value = '';
+      document.getElementById('modalTextContent').value = '';
+      closeNewTextModal();
+
+      renderTextDropdown();
+      renderReadingCanvas();
+      showToast('ახალი ტექსტი ჩაიტვირთა');
+    }
+
+    // =========================================================================
+    // 8. SAVED WORDS DRAWER, FLASHCARDS & ANKI EXPORT
+    // =========================================================================
+    function updateSavedCounter() {
+      const uniqueWords = getUniqueSavedEntries();
+      document.getElementById('savedCountBadge').textContent = uniqueWords.length;
+    }
+
+    function getUniqueSavedEntries() {
+      // Deduplicate linked separable prefixes that share identical baseForm + sentence
+      const seen = new Set();
+      const list = [];
+      Object.values(state.savedWords)
+        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+        .forEach(item => {
+          const sig = `${item.baseForm}::${item.sentence}`;
+          if (!seen.has(sig)) {
+            seen.add(sig);
+            list.push(item);
+          }
+        });
+      return list;
+    }
+
+    function openVocabDrawer() {
+      closePopover();
+      document.getElementById('vocabDrawerOverlay').classList.remove('hidden');
+      renderDrawerWordList();
+    }
+
+    function closeVocabDrawer() {
+      document.getElementById('vocabDrawerOverlay').classList.add('hidden');
+    }
+
+    function filterDrawerWords(status) {
+      state.drawerFilter = status;
+      document.querySelectorAll('.d-filter-btn').forEach(btn => {
+        if (btn.dataset.dfilter === status) {
+          btn.classList.add('ring-2', 'ring-indigo-500');
+        } else {
+          btn.classList.remove('ring-2', 'ring-indigo-500');
+        }
+      });
+      renderDrawerWordList();
+    }
+
+    function renderDrawerWordList() {
+      const container = document.getElementById('drawerWordsList');
+      const words = getUniqueSavedEntries().filter(w => {
+        if (state.drawerFilter === 'all') return true;
+        return w.status === state.drawerFilter;
+      });
+
+      if (words.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-12 px-4 bg-slate-50 rounded-2xl border border-slate-200/80">
+            <p class="text-sm font-semibold text-slate-700">მონიშნული სიტყვები ჯერ არ არის</p>
+            <p class="text-xs text-slate-400 mt-1">დააჭირეთ ტექსტში ნებისმიერ სიტყვას და აირჩიეთ მონიშვნის ფერი.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = words.map(item => {
+        const badgeMap = {
+          yellow: '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-yellow-100 text-yellow-900">ახალი</span>',
+          orange: '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-100 text-orange-900">ვსწავლობ</span>',
+          green: '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-green-100 text-green-900">ნასწავლი</span>'
+        };
+        return `
+          <div class="p-3.5 rounded-2xl border border-slate-200 bg-white space-y-2 shadow-2xs">
+            <div class="flex items-start justify-between gap-2">
+              <div class="font-bold font-serif text-base text-slate-900">${escapeHtml(item.baseForm)}</div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                ${badgeMap[item.status] || ''}
+                <button onclick="deleteWordFromDrawer('${escapeAttr(item.key)}')" class="text-xs text-slate-400 hover:text-rose-600 px-1" title="წაშლა">&times;</button>
+              </div>
+            </div>
+            <div class="text-sm font-semibold text-indigo-950">${escapeHtml(item.georgianMeaning)}</div>
+            <div class="text-xs text-slate-500 bg-stone-50 p-2 rounded-xl border border-stone-100 space-y-1">
+              <p class="font-serif italic text-slate-700">„${escapeHtml(item.sentence)}“</p>
+              <p>${escapeHtml(item.sentenceTranslation)}</p>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function deleteWordFromDrawer(key) {
+      delete state.savedWords[key];
+      saveState();
+      refreshAllSavedWordHighlights();
+      updateSavedCounter();
+      renderDrawerWordList();
+      showToast('სიტყვა წაიშალა');
+    }
+
+    // Drawer Flashcards
+    function toggleDrawerFlashcards() {
+      const panel = document.getElementById('drawerFlashcardPanel');
+      if (!panel.classList.contains('hidden')) {
+        panel.classList.add('hidden');
+        return;
+      }
+
+      const list = getUniqueSavedEntries();
+      if (list.length === 0) {
+        showToast('გამეორებისთვის ჯერ მონიშნეთ სიტყვები');
+        return;
+      }
+
+      const order = { yellow: 1, orange: 2, green: 3 };
+      state.flashcards = [...list].sort((a, b) => (order[a.status] || 4) - (order[b.status] || 4));
+      state.fcIdx = 0;
+      state.fcFlipped = false;
+
+      panel.classList.remove('hidden');
+      renderDrawerCard();
+    }
+
+    function renderDrawerCard() {
+      const total = state.flashcards.length;
+      if (total === 0) return;
+      const card = state.flashcards[state.fcIdx % total];
+      state.fcFlipped = false;
+
+      document.getElementById('fcProgressLabel').textContent = `${(state.fcIdx % total) + 1} / ${total}`;
+      document.getElementById('fcBackView').classList.add('hidden');
+      document.getElementById('fcFrontBase').textContent = card.baseForm;
+      document.getElementById('fcFrontSentence').textContent = `„${card.sentence}“`;
+      document.getElementById('fcBackMeaning').textContent = card.georgianMeaning;
+      document.getElementById('fcBackSentence').textContent = card.sentenceTranslation;
+    }
+
+    function flipDrawerCard() {
+      state.fcFlipped = !state.fcFlipped;
+      document.getElementById('fcBackView').classList.toggle('hidden', !state.fcFlipped);
+    }
+
+    function gradeDrawerCard(status) {
+      const total = state.flashcards.length;
+      if (total === 0) return;
+      const card = state.flashcards[state.fcIdx % total];
+      if (state.savedWords[card.key]) {
+        state.savedWords[card.key].status = status;
+        state.savedWords[card.key].updatedAt = Date.now();
+        saveState();
+        refreshAllSavedWordHighlights();
+        renderDrawerWordList();
+      }
+      state.fcIdx++;
+      renderDrawerCard();
+    }
+
+    // 1-Click Anki Exports: Front = Base Form + Government + Sentence | Back = Georgian Word + Full Sentence Translation
+    function exportAnkiCSV() {
+      const list = getUniqueSavedEntries();
+      if (list.length === 0) {
+        showToast('ექსპორტისთვის მონიშნეთ მინიმუმ 1 სიტყვა');
+        return;
+      }
+
+      const rows = list.map(item => {
+        const front = `${item.baseForm}<br><br><i>${item.sentence}</i>`;
+        const back = `<b>${item.georgianMeaning}</b><br><br>${item.sentenceTranslation}`;
+        return `"${front.replace(/"/g, '""')}","${back.replace(/"/g, '""')}"`;
+      });
+
+      const csv = '\uFEFF' + rows.join('\n');
+      downloadFile(csv, 'liestexteeinfach_Anki.csv', 'text/csv;charset=utf-8;');
+      showToast('Anki CSV ფაილი გადმოიწერა');
+    }
+
+    function exportAnkiTXT() {
+      const list = getUniqueSavedEntries();
+      if (list.length === 0) {
+        showToast('ექსპორტისთვის მონიშნეთ მინიმუმ 1 სიტყვა');
+        return;
+      }
+
+      const lines = list.map(item => {
+        const front = `${item.baseForm} — "${item.sentence}"`;
+        const back = `${item.georgianMeaning} — "${item.sentenceTranslation}"`;
+        return `${front}\t${back}`;
+      });
+
+      const txt = '\uFEFF' + lines.join('\n');
+      downloadFile(txt, 'liestexteeinfach_Anki.txt', 'text/plain;charset=utf-8;');
+      showToast('Anki TXT ფაილი გადმოიწერა');
+    }
+
+    function downloadFile(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    // =========================================================================
+    // 9. HELPERS
+    // =========================================================================
+    let toastTimer = null;
+    function showToast(msg) {
+      const banner = document.getElementById('toastBanner');
+      document.getElementById('toastText').textContent = msg;
+      banner.classList.remove('opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => banner.classList.add('opacity-0'), 2400);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function escapeAttr(str) {
+      return String(str || '').replace(/'/g, "\\'");
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>

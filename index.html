@@ -489,9 +489,18 @@
         <button onclick="openFlashcardsModal()" class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-2xs transition-colors">
           გამეორება (Flashcards)
         </button>
-        <button onclick="exportAnkiCSV()" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-2xs transition-colors">
-          Anki CSV ექსპორტი
-        </button>
+        <div class="flex items-center gap-1.5">
+          <button onclick="exportBackupJSON()" class="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl shadow-2xs transition-colors" title="ტექსტებისა და მონიშნული სიტყვების სარეზერვო ასლის შენახვა">
+            ↓ ასლი
+          </button>
+          <button onclick="triggerImportBackup()" class="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl shadow-2xs transition-colors" title="შენახული სარეზერვო ასლის აღდგენა">
+            ↑ აღდგენა
+          </button>
+          <input id="backupFileInput" type="file" accept=".json,application/json" onchange="handleImportBackupFile(event)" class="hidden" />
+          <button onclick="exportAnkiCSV()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-2xs transition-colors">
+            Anki CSV
+          </button>
+        </div>
       </div>
 
       <div class="p-4 pb-2 space-y-2.5 border-b border-slate-100">
@@ -845,10 +854,11 @@ Bei süchtigen Jugendlichen nutzt die Aufklärungsarbeit nichts mehr. Eine mögl
 
     function init() {
       try {
+        // Non-destructive read: preserve all existing user texts, saved words, and cache across code updates
         const storedTexts = JSON.parse(localStorage.getItem(KEYS.TEXTS) || 'null');
         if (Array.isArray(storedTexts) && storedTexts.length > 0) {
           const hasDefault = storedTexts.some(t => t.id === 'text-n5');
-          state.texts = hasDefault ? storedTexts : [DEFAULT_TEXT_N5, ...storedTexts];
+          state.texts = hasDefault ? storedTexts : [...storedTexts, DEFAULT_TEXT_N5];
         }
 
         const storedActive = localStorage.getItem(KEYS.ACTIVE_TEXT);
@@ -881,58 +891,24 @@ Bei süchtigen Jugendlichen nutzt die Aufklärungsarbeit nichts mehr. Eine mögl
     }
 
     // =========================================================================
-    // 3. API KEY MANAGEMENT & SUBTLE STATUS DOT SYNC
+    // 3. GEMINI API KEY & MODAL MANAGEMENT
     // =========================================================================
     function syncAiKeyUI() {
-      const hasKey = Boolean(state.geminiKey && state.geminiKey.length > 10);
-      const pillBtn = document.getElementById('aiStatusPillBtn');
-      const statusDot = document.getElementById('aiStatusDot');
-
-      if (hasKey) {
-        statusDot.className = 'absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-[#FAF9F6]';
-        pillBtn.title = 'Gemini AI აქტიურია (პარამეტრები)';
+      const dot = document.getElementById('aiStatusDot');
+      if (!dot) return;
+      if (state.geminiKey) {
+        dot.classList.remove('bg-amber-400');
+        dot.classList.add('bg-emerald-500');
       } else {
-        statusDot.className = 'absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-[#FAF9F6]';
-        pillBtn.title = 'ჩასვით Gemini API გასაღები';
-      }
-    }
-
-    function applyNewGeminiKey(rawKey) {
-      const clean = (rawKey || '').trim();
-      state.geminiKey = clean;
-      try {
-        if (clean) {
-          localStorage.setItem(KEYS.GEMINI_KEY, clean);
-        } else {
-          localStorage.removeItem(KEYS.GEMINI_KEY);
-        }
-      } catch (e) {}
-
-      syncAiKeyUI();
-    }
-
-    function handlePopoverKeySubmit(e) {
-      e.preventDefault();
-      const input = document.getElementById('popoverApiKeyInput');
-      const val = input.value.trim();
-      if (!val) return;
-      applyNewGeminiKey(val);
-      input.value = '';
-      showToast('✦ Gemini AI ჩაირთო — მიმდინარეობს ანალიზი...');
-
-      if (state.activeSelection) {
-        const el = document.getElementById(state.activeSelection.tokenId);
-        if (el) {
-          onWordClicked(el, state.activeSelection, false);
-        }
+        dot.classList.remove('bg-emerald-500');
+        dot.classList.add('bg-amber-400');
       }
     }
 
     function openApiModal() {
-      closePopover();
-      document.getElementById('geminiApiKeyInput').value = state.geminiKey || '';
+      const input = document.getElementById('geminiApiKeyInput');
+      if (input) input.value = state.geminiKey || '';
       document.getElementById('apiSettingsModal').classList.remove('hidden');
-      document.getElementById('geminiApiKeyInput').focus();
     }
 
     function closeApiModal() {
@@ -940,1001 +916,79 @@ Bei süchtigen Jugendlichen nutzt die Aufklärungsarbeit nichts mehr. Eine mögl
     }
 
     function saveGeminiApiKeyFromModal() {
-      const val = document.getElementById('geminiApiKeyInput').value.trim();
-      applyNewGeminiKey(val);
+      const input = document.getElementById('geminiApiKeyInput');
+      const val = (input ? input.value : '').trim();
+      state.geminiKey = val;
+      try {
+        if (val) localStorage.setItem(KEYS.GEMINI_KEY, val);
+        else localStorage.removeItem(KEYS.GEMINI_KEY);
+      } catch (e) {}
+      syncAiKeyUI();
       closeApiModal();
-      showToast(val ? '✦ Gemini AI გასაღები შენახულია' : 'API გასაღები გასუფთავდა');
+      showToast(val ? 'Gemini AI გასაღები შენახულია' : 'API გასაღები წაიშალა');
     }
 
     function clearGeminiApiKey() {
-      document.getElementById('geminiApiKeyInput').value = '';
-      applyNewGeminiKey('');
-      closeApiModal();
+      state.geminiKey = '';
+      const input = document.getElementById('geminiApiKeyInput');
+      if (input) input.value = '';
+      try {
+        localStorage.removeItem(KEYS.GEMINI_KEY);
+      } catch (e) {}
+      syncAiKeyUI();
       showToast('API გასაღები წაიშალა');
     }
 
+    function handlePopoverKeySubmit(event) {
+      event.preventDefault();
+      const input = document.getElementById('popoverApiKeyInput');
+      const val = (input ? input.value : '').trim();
+      if (!val) return;
+      state.geminiKey = val;
+      try {
+        localStorage.setItem(KEYS.GEMINI_KEY, val);
+      } catch (e) {}
+      syncAiKeyUI();
+      showToast('Gemini AI ჩართულია');
+      if (state.activeSelection) {
+        forceReanalyzeCurrentWord();
+      }
+    }
+
     // =========================================================================
-    // 4. TEXT RENDERING, TOKENIZATION & SENTENCE SEGMENTATION
+    // 4. TEXT MANAGEMENT & TOKENIZED READING CANVAS
     // =========================================================================
     function getActiveText() {
-      return state.texts.find(t => t.id === state.activeTextId) || state.texts[0];
+      return state.texts.find(t => t.id === state.activeTextId) || state.texts[0] || DEFAULT_TEXT_N5;
     }
 
     function renderTextDropdown() {
       const select = document.getElementById('textSwitcherSelect');
-      select.innerHTML = state.texts.map(t =>
-        `<option value="${escapeAttr(t.id)}" ${t.id === state.activeTextId ? 'selected' : ''}>${escapeHtml(t.title)}</option>`
-      ).join('');
+      if (!select) return;
+      select.innerHTML = state.texts
+        .map(t => `<option value="${escapeHtml(t.id)}" ${t.id === state.activeTextId ? 'selected' : ''}>${escapeHtml(t.title)}</option>`)
+        .join('');
 
+      const active = getActiveText();
+      document.getElementById('activeTextTitle').textContent = active.title;
       const delBtn = document.getElementById('deleteCustomTextBtn');
-      if (state.activeTextId !== 'text-n5') {
-        delBtn.classList.remove('hidden');
-      } else {
-        delBtn.classList.add('hidden');
+      if (delBtn) {
+        delBtn.classList.toggle('hidden', active.id === 'text-n5');
       }
     }
 
     function switchActiveText(textId) {
-      closePopover();
       state.activeTextId = textId;
       saveState();
-      renderTextDropdown();
-      renderReadingCanvas();
-    }
-
-    function deleteActiveCustomText() {
-      if (state.activeTextId === 'text-n5') return;
-      state.texts = state.texts.filter(t => t.id !== state.activeTextId);
-      state.activeTextId = 'text-n5';
-      saveState();
-      renderTextDropdown();
-      renderReadingCanvas();
-      showToast('ტექსტი წაიშალა');
-    }
-
-    function splitIntoSentences(paragraph) {
-      const protectedText = paragraph
-        .replace(/\busw\./gi, 'USW_ABBR')
-        .replace(/\bz\.\s*B\./gi, 'ZB_ABBR')
-        .replace(/\bd\.\s*h\./gi, 'DH_ABBR')
-        .replace(/\bu\.\s*a\./gi, 'UA_ABBR')
-        .replace(/\bca\./gi, 'CA_ABBR')
-        .replace(/\bNr\./gi, 'NR_ABBR');
-
-      const rawSentences = protectedText.match(/[^.!?]+[.!?]+["”»']?|[^.!?]+$/g) || [protectedText];
-      return rawSentences
-        .map(s => s
-          .replace(/USW_ABBR/g, 'usw.')
-          .replace(/ZB_ABBR/g, 'z. B.')
-          .replace(/DH_ABBR/g, 'd. h.')
-          .replace(/UA_ABBR/g, 'u. a.')
-          .replace(/CA_ABBR/g, 'ca.')
-          .replace(/NR_ABBR/g, 'Nr.')
-          .trim()
-        )
-        .filter(Boolean);
-    }
-
-    function renderReadingCanvas() {
-      const activeText = getActiveText();
-      document.getElementById('activeTextTitle').textContent = activeText.title;
-
-      const canvas = document.getElementById('readingCanvas');
-      canvas.innerHTML = '';
-
-      const paragraphs = activeText.content.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
-      let totalWords = 0;
-      let tokenCounter = 0;
-      let sentenceCounter = 0;
-
-      paragraphs.forEach(para => {
-        const pEl = document.createElement('p');
-        const sentences = splitIntoSentences(para);
-
-        sentences.forEach((sentenceStr, sIdx) => {
-          const sId = `sent-${sentenceCounter++}`;
-          const sentSpan = document.createElement('span');
-          sentSpan.id = sId;
-          sentSpan.className = 'sentence-span';
-
-          const parts = sentenceStr.split(/([A-Za-zÄÖÜäöüß]+(?:-[A-Za-zÄÖÜäöüß]+)*)/g);
-          const sentenceWords = [];
-          parts.forEach(part => {
-            if (/^[A-Za-zÄÖÜäöüß]+(?:-[A-Za-zÄÖÜäöüß]+)*$/.test(part)) {
-              sentenceWords.push(part);
-            }
-          });
-
-          let wordIdxInSentence = 0;
-          parts.forEach(part => {
-            if (!part) return;
-            if (/^[A-Za-zÄÖÜäöüß]+(?:-[A-Za-zÄÖÜäöüß]+)*$/.test(part)) {
-              const wIdx = wordIdxInSentence++;
-              const tokenId = `tok-${tokenCounter++}`;
-              const occId = getOccurrenceId(activeText.id, sentenceCounter - 1, wIdx);
-              totalWords++;
-
-              const span = document.createElement('span');
-              span.id = tokenId;
-              span.className = 'word-token';
-              span.textContent = part;
-              span.dataset.key = normalizeKey(part);
-              span.dataset.occId = occId;
-              span.dataset.sentenceId = sId;
-              span.dataset.wordIndex = String(wIdx);
-
-              const wordObj = {
-                tokenId,
-                occId,
-                sentenceId: sId,
-                sentenceIndex: sentenceCounter - 1,
-                wordIndex: wIdx,
-                surface: part,
-                key: normalizeKey(part),
-                sentence: sentenceStr,
-                sentenceWords
-              };
-
-              span.addEventListener('click', (e) => {
-                e.stopPropagation();
-                onWordClicked(span, wordObj, false);
-              });
-
-              sentSpan.appendChild(span);
-            } else {
-              sentSpan.appendChild(document.createTextNode(part));
-            }
-          });
-
-          pEl.appendChild(sentSpan);
-          if (sIdx < sentences.length - 1) {
-            pEl.appendChild(document.createTextNode(' '));
-          }
-        });
-
-        canvas.appendChild(pEl);
-      });
-
-      document.getElementById('wordCountLabel').textContent = `${totalWords} სიტყვა`;
-      refreshAllSavedWordHighlights();
-    }
-
-    function refreshAllSavedWordHighlights() {
-      document.querySelectorAll('.word-token').forEach(el => {
-        el.classList.remove('hl-yellow', 'hl-orange', 'hl-green');
-        const saved = state.savedWords[el.dataset.occId];
-        if (saved && saved.status) {
-          if (saved.status === 'yellow') el.classList.add('hl-yellow');
-          if (saved.status === 'orange') el.classList.add('hl-orange');
-          if (saved.status === 'green') el.classList.add('hl-green');
-        }
-      });
-    }
-
-    function clearActiveHighlights() {
-      document.querySelectorAll('.word-active-primary').forEach(el => el.classList.remove('word-active-primary'));
-      document.querySelectorAll('.word-active-companion').forEach(el => el.classList.remove('word-active-companion'));
-      document.querySelectorAll('.sentence-active').forEach(el => el.classList.remove('sentence-active'));
-    }
-
-    function applyActiveSentenceHighlights(wordObj, analysisData) {
-      clearActiveHighlights();
-      const sentEl = document.getElementById(wordObj.sentenceId);
-      if (sentEl) {
-        sentEl.classList.add('sentence-active');
-        const tokens = sentEl.querySelectorAll('.word-token');
-        const companionSet = new Set((analysisData?.companionWordIndices || []).map(Number));
-        tokens.forEach(tok => {
-          const idx = Number(tok.dataset.wordIndex);
-          if (idx === wordObj.wordIndex) {
-            tok.classList.add('word-active-primary');
-          } else if (companionSet.has(idx)) {
-            tok.classList.add('word-active-companion');
-          }
-        });
-      }
-    }
-
-    // =========================================================================
-    // 5. WORD CLICK HANDLER & ANALYSIS ENGINE
-    // =========================================================================
-    function buildAiCacheKey(wordObj) {
-      return `${wordObj.key}::${wordObj.wordIndex}::${wordObj.sentence}`;
-    }
-
-    async function onWordClicked(targetEl, wordObj, forceFresh) {
-      state.activeSelection = wordObj;
-      cancelInlineMeaningEdit();
-
-      // Collapse grammar nuance panel by default on each click
-      document.getElementById('popGrammarPanel').classList.add('hidden');
-      document.getElementById('popGrammarChevron').textContent = '▾';
-
-      // Apply active selection highlight immediately
-      applyActiveSentenceHighlights(wordObj, null);
-      positionPopoverNearElement(targetEl);
-
-      const savedEntry = state.savedWords[wordObj.occId];
-      const cacheKey = buildAiCacheKey(wordObj);
-
-      // 1. Instant return from lte_ai_cache_v1 unless user clicked ↻ re-analyze
-      if (!forceFresh && state.aiCache[cacheKey]) {
-        const cached = state.aiCache[cacheKey];
-        const merged = {
-          ...cached,
-          georgianMeaning: savedEntry ? savedEntry.georgianMeaning : cached.georgianMeaning
-        };
-        renderPopoverData(wordObj, merged, savedEntry);
-        applyActiveSentenceHighlights(wordObj, merged);
-        positionPopoverNearElement(targetEl);
-        return;
-      }
-
-      // 2. If user optionally saved a Gemini API key, use Gemini AI directly
-      if (state.geminiKey && state.geminiKey.length > 10) {
-        showPopoverLoading(wordObj);
-        positionPopoverNearElement(targetEl);
-
-        try {
-          const aiResult = await analyzeWordWithGemini(wordObj, state.geminiKey);
-          state.aiCache[cacheKey] = aiResult;
-          saveState();
-
-          if (state.activeSelection && state.activeSelection.tokenId === wordObj.tokenId) {
-            const merged = {
-              ...aiResult,
-              georgianMeaning: savedEntry ? savedEntry.georgianMeaning : aiResult.georgianMeaning
-            };
-            renderPopoverData(wordObj, merged, savedEntry);
-            applyActiveSentenceHighlights(wordObj, merged);
-            positionPopoverNearElement(targetEl);
-          }
-          return;
-        } catch (err) {
-          console.warn('Gemini fallback to built-in analyzer:', err);
-        }
-      }
-
-      // 3. Zero-config instant local + automatic Georgian translation (works immediately with no setup!)
-      const localEntry = BUILTIN_LEXICON[wordObj.key];
-      if (localEntry) {
-        const companionIndices = findCompanionIndicesBySurface(wordObj, localEntry.companionSurface || []);
-        const builtResult = {
-          baseForm: localEntry.baseForm,
-          article: localEntry.article || '',
-          partOfSpeech: localEntry.partOfSpeech || '',
-          rektion: localEntry.rektion || '',
-          companionWordIndices: companionIndices,
-          georgianMeaning: savedEntry ? savedEntry.georgianMeaning : localEntry.georgianMeaning,
-          sentenceTranslation: BUILTIN_SENTENCES[wordObj.sentence] || '',
-          grammarNote: localEntry.grammarNote || ''
-        };
-
-        renderPopoverData(wordObj, builtResult, savedEntry);
-        applyActiveSentenceHighlights(wordObj, builtResult);
-        positionPopoverNearElement(targetEl);
-
-        if (!builtResult.sentenceTranslation) {
-          translateTextToGeorgian(wordObj.sentence).then(tr => {
-            builtResult.sentenceTranslation = tr || wordObj.sentence;
-            state.aiCache[cacheKey] = builtResult;
-            saveState();
-            if (state.activeSelection && state.activeSelection.tokenId === wordObj.tokenId) {
-              document.getElementById('popSentenceTranslation').textContent = builtResult.sentenceTranslation;
-              positionPopoverNearElement(targetEl);
-            }
-          });
-        } else {
-          state.aiCache[cacheKey] = builtResult;
-          saveState();
-        }
-        return;
-      }
-
-      // 4. For any new German text pasted by the user: instant morphological + separable verb + Rektion analysis + auto-translation
-      showPopoverLoading(wordObj);
-      positionPopoverNearElement(targetEl);
-
-      try {
-        const autoResult = await analyzeWordAutomatically(wordObj);
-        state.aiCache[cacheKey] = autoResult;
-        saveState();
-
-        if (state.activeSelection && state.activeSelection.tokenId === wordObj.tokenId) {
-          const merged = {
-            ...autoResult,
-            georgianMeaning: savedEntry ? savedEntry.georgianMeaning : autoResult.georgianMeaning
-          };
-          renderPopoverData(wordObj, merged, savedEntry);
-          applyActiveSentenceHighlights(wordObj, merged);
-          positionPopoverNearElement(targetEl);
-        }
-      } catch (err) {
-        if (state.activeSelection && state.activeSelection.tokenId === wordObj.tokenId) {
-          showPopoverError(err.message || 'სიტყვის დამუშავება ვერ მოხერხდა.');
-          positionPopoverNearElement(targetEl);
-        }
-      }
-    }
-
-    function findCompanionIndicesBySurface(wordObj, surfaces) {
-      if (!Array.isArray(surfaces) || surfaces.length === 0) return [];
-      const targetSet = new Set(surfaces.map(s => normalizeKey(s)));
-      const indices = [];
-      wordObj.sentenceWords.forEach((w, idx) => {
-        if (idx !== wordObj.wordIndex && targetSet.has(normalizeKey(w))) {
-          indices.push(idx);
-        }
-      });
-      return indices;
-    }
-
-    async function translateTextToGeorgian(germanText) {
-      const clean = (germanText || '').trim();
-      if (!clean) return '';
-
-      try {
-        const gUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=de&tl=ka&dt=t&q=${encodeURIComponent(clean)}`;
-        const res = await fetch(gUrl);
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data) && Array.isArray(data[0])) {
-            const joined = data[0].map(seg => seg[0] || '').join('').trim();
-            if (joined) return joined;
-          }
-        }
-      } catch (e) {}
-
-      try {
-        const mmUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(clean)}&langpair=de|ka`;
-        const res = await fetch(mmUrl);
-        if (res.ok) {
-          const data = await res.json();
-          const txt = data?.responseData?.translatedText;
-          if (txt && !txt.includes('MYMEMORY WARNING')) return txt.trim();
-        }
-      } catch (e) {}
-
-      return '';
-    }
-
-    async function analyzeWordAutomatically(wordObj) {
-      const words = wordObj.sentenceWords;
-      const idx = wordObj.wordIndex;
-      const surface = wordObj.surface;
-      const lower = normalizeKey(surface);
-
-      let baseForm = surface;
-      let article = '';
-      let partOfSpeech = '';
-      let rektion = '';
-      const companionWordIndices = [];
-      let queryWordForTranslation = surface;
-      const notes = [];
-
-      // Check if clicked word is a detached separable prefix at the end of the clause
-      if (SEPARABLE_PREFIXES.includes(lower) && idx > 0) {
-        for (let i = idx - 1; i >= 0; i--) {
-          const cand = normalizeKey(words[i]);
-          if (cand.length >= 3 && !['der', 'die', 'das', 'den', 'dem', 'des', 'ein', 'eine', 'und', 'oder', 'aber', 'nicht', 'sich', 'mit', 'auf', 'in', 'an', 'zu'].includes(cand)) {
-            const reconstructed = `${lower}·${cand}`;
-            baseForm = reconstructed;
-            queryWordForTranslation = `${lower}${cand}`;
-            partOfSpeech = 'თავსართმოცილებადი ზმნა';
-            companionWordIndices.push(i);
-            notes.push(`„${surface}“ არის ზმნის („${reconstructed}“) მოცილებული თავსართი.`);
-            break;
-          }
-        }
-      }
-
-      // Check if clicked word is a finite verb with a detached prefix later in the sentence
-      if (!partOfSpeech && idx < words.length - 1) {
-        for (let j = words.length - 1; j > idx; j--) {
-          const tailLower = normalizeKey(words[j]);
-          if (SEPARABLE_PREFIXES.includes(tailLower)) {
-            const reconstructed = `${tailLower}·${lower}`;
-            baseForm = reconstructed;
-            queryWordForTranslation = `${tailLower}${lower}`;
-            partOfSpeech = 'თავსართმოცილებადი ზმნა';
-            companionWordIndices.push(j);
-            notes.push(`თავსართმოცილებადი ზმნა: წინადადების ბოლოს დგას მოცილებული თავსართი „${words[j]}“.`);
-            break;
-          }
-        }
-      }
-
-      // Check verb Rektion rules
-      for (const rule of VERB_REKTION_RULES) {
-        if (lower.startsWith(rule.stem.slice(0, 4)) && lower.includes(rule.stem.slice(0, 4))) {
-          if (!rule.prep) {
-            rektion = rule.formula;
-            notes.push(`ზმნის მართვა: ${rule.formula}.`);
-            break;
-          } else {
-            const prepIdx = words.findIndex((w, k) => k !== idx && normalizeKey(w) === rule.prep);
-            if (prepIdx !== -1) {
-              rektion = rule.formula;
-              companionWordIndices.push(prepIdx);
-              notes.push(`ზმნის მართვა: ${rule.formula}.`);
-              break;
-            }
-          }
-        }
-      }
-
-      // Detect Noun gender from preceding article or suffix
-      const isCapitalized = /^[A-ZÄÖÜ]/.test(surface) && idx > 0;
-      if (isCapitalized || /^[A-ZÄÖÜ]/.test(surface)) {
-        const prev = idx > 0 ? normalizeKey(words[idx - 1]) : '';
-        const prev2 = idx > 1 ? normalizeKey(words[idx - 2]) : '';
-        const det = ['der', 'die', 'das', 'den', 'dem', 'des', 'ein', 'eine', 'einen', 'einem', 'einer', 'kein', 'keine', 'keinen'].includes(prev)
-          ? prev
-          : prev2;
-
-        if (/(ung|heit|keit|schaft|tion|tät|ik)$/.test(lower)) {
-          article = 'die';
-        } else if (/(chen|lein|ment|tum|um)$/.test(lower)) {
-          article = 'das';
-        } else if (det === 'das' || det === 'ein' || det === 'dem') {
-          article = det === 'dem' ? 'der/das' : 'das';
-        } else if (det === 'die' || det === 'eine' || det === 'einer') {
-          article = 'die';
-        } else if (det === 'der' || det === 'den' || det === 'einen') {
-          article = 'der';
-        }
-
-        if (article === 'der' || article === 'die' || article === 'das') {
-          baseForm = `${article} ${surface}`;
-          partOfSpeech = 'არსებითი სახელი';
-          notes.push(`არსებითი სახელი (${article} ${surface}).`);
-        } else if (isCapitalized) {
-          partOfSpeech = 'არსებითი სახელი';
-        }
-      }
-
-      const [wordKa, sentenceKa] = await Promise.all([
-        translateTextToGeorgian(queryWordForTranslation),
-        BUILTIN_SENTENCES[wordObj.sentence]
-          ? Promise.resolve(BUILTIN_SENTENCES[wordObj.sentence])
-          : translateTextToGeorgian(wordObj.sentence)
-      ]);
-
-      return {
-        baseForm,
-        article: ['der', 'die', 'das'].includes(article) ? article : '',
-        partOfSpeech: partOfSpeech || 'სიტყვა კონტექსტში',
-        rektion,
-        companionWordIndices,
-        georgianMeaning: wordKa || surface,
-        sentenceTranslation: sentenceKa || wordObj.sentence,
-        grammarNote: notes.join('\n') || `სიტყვა „${surface}“ მოცემულ წინადადებაში.`
-      };
-    }
-
-    function forceReanalyzeCurrentWord() {
-      if (!state.activeSelection) return;
-      const el = document.getElementById(state.activeSelection.tokenId);
-      if (el) {
-        onWordClicked(el, state.activeSelection, true);
-      }
-    }
-
-    async function analyzeWordWithGemini(wordObj, apiKey) {
-      const indexedTokensMap = wordObj.sentenceWords
-        .map((w, idx) => `[${idx}]="${w}"`)
-        .join(' ');
-
-      const prompt = `You are an expert German-to-Georgian philologist and C1 German grammar teacher.
-Analyze the exact clicked German word token at 0-based index ${wordObj.wordIndex} ("${wordObj.surface}") within the following German sentence:
-
-Sentence: "${wordObj.sentence}"
-Indexed word tokens in sentence: ${indexedTokensMap}
-
-Return a strictly valid JSON object matching the required schema:
-1. "baseForm": Exact lemma/base form.
-   - For nouns: include article and plural form (e.g., "der Schulhof (Pl. -höfe)", "die Überdosis (Pl. -dosen)", "das Heroin (Sg.)").
-   - For separable verbs (trennbare Verben): scan the entire sentence for any detached prefix (e.g., aus, durch, an, auf, bei, ein, fest, her, hin, los, mit, nach, statt, teil, um, vor, weg, weiter, zu, zurück, zusammen) and output the full infinitive with a middle dot (e.g., "aus·probieren", "durch·führen", "sich aus·sprechen", "leicht·fallen"). Even if the user clicked the detached prefix at the end of the clause, output the full reconstructed verb lemma!
-   - For standard verbs: infinitive (include reflexive "sich" if used reflexively).
-2. "article": "der", "die", or "das" if the clicked word is a noun; otherwise "".
-3. "partOfSpeech": Part of speech in Georgian (e.g., "არსებითი სახელი", "თავსართმოცილებადი ზმნა", "ზმნა მართვით", "ზედსართავი სახელი", "წინდებული", "ნაცვალსახელი", "კავშირი").
-4. "rektion": If the word or verb in this sentence governs a specific preposition and/or grammatical case (Rektion), write the full construction formula (e.g., "sterben an + Dativ", "sich aus·sprechen gegen + Akkusativ", "warten auf + Akkusativ", "helfen + Dativ", "führen zu + Dativ"). Otherwise "".
-5. "companionWordIndices": Array of 0-based word indices from the indexed tokens above representing detached separable verb prefixes or governed prepositions belonging to the clicked word (e.g., if user clicked "fällt" in "es fällt ihnen leicht", include the index of "leicht"; if user clicked "sterben", include the index of "an"). Return [] if none.
-6. "georgianMeaning": Accurate, natural Georgian (ქართული) translation of this specific word/construction in the exact context of the sentence.
-7. "sentenceTranslation": Complete, fluent, natural Georgian (ქართული) translation of the entire German sentence.`;
-
-      const payload = {
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: 'OBJECT',
-            properties: {
-              baseForm: { type: 'STRING' },
-              article: { type: 'STRING' },
-              partOfSpeech: { type: 'STRING' },
-              rektion: { type: 'STRING' },
-              companionWordIndices: {
-                type: 'ARRAY',
-                items: { type: 'INTEGER' }
-              },
-              georgianMeaning: { type: 'STRING' },
-              sentenceTranslation: { type: 'STRING' }
-            },
-            required: [
-              'baseForm',
-              'article',
-              'partOfSpeech',
-              'rektion',
-              'companionWordIndices',
-              'georgianMeaning',
-              'sentenceTranslation'
-            ]
-          }
-        }
-      };
-
-      const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
-      let lastError = null;
-
-      for (const model of models) {
-        try {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-          const res = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          });
-
-          if (!res.ok) {
-            const errBody = await res.json().catch(() => ({}));
-            const apiMsg = errBody?.error?.message || `HTTP ${res.status}`;
-            if (res.status === 400 || res.status === 403) {
-              throw new Error(`API გასაღები არასწორია ან ვადაგასულია (${apiMsg})`);
-            }
-            throw new Error(apiMsg);
-          }
-
-          const data = await res.json();
-          const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (!rawText) throw new Error('Gemini AI-მ ცარიელი პასუხი დააბრუნა.');
-
-          const parsed = JSON.parse(rawText);
-          return {
-            baseForm: parsed.baseForm || wordObj.surface,
-            article: (parsed.article || '').trim().toLowerCase(),
-            partOfSpeech: parsed.partOfSpeech || '',
-            rektion: parsed.rektion || '',
-            companionWordIndices: Array.isArray(parsed.companionWordIndices) ? parsed.companionWordIndices : [],
-            georgianMeaning: parsed.georgianMeaning || '',
-            sentenceTranslation: parsed.sentenceTranslation || '',
-            grammarNote: ''
-          };
-        } catch (err) {
-          lastError = err;
-          if (err.message && err.message.includes('API გასაღები არასწორია')) {
-            throw err;
-          }
-        }
-      }
-
-      throw lastError || new Error('Gemini AI-სთან დაკავშირება ვერ მოხერხდა.');
-    }
-
-    async function fetchGrammarNuanceWithGemini(wordObj, analysis, apiKey) {
-      const prompt = `You are a C1 German grammar teacher explaining nuances in Georgian (ქართული).
-Explain the exact grammatical nuances of the German word "${wordObj.surface}" (base form: "${analysis.baseForm}", Rektion: "${analysis.rektion || 'none'}") in this sentence:
-"${wordObj.sentence}"
-
-Cover concisely in Georgian (ქართული):
-- Case (ბრუნვა) and why it is used here (preposition, verb government, or syntax)
-- Verb tense/voice (დრო/გვარი — e.g., Passiv, Präteritum, Konjunktiv II) or separable prefix structure if applicable
-- Any idiomatic or syntactic nuance helpful for a Georgian learner.
-Keep it clear, structured, and concise (3-5 short bullet lines in Georgian).`;
-
-      const payload = {
-        contents: [{ parts: [{ text: prompt }] }]
-      };
-
-      const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
-      let lastError = null;
-
-      for (const model of models) {
-        try {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-          const res = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          });
-
-          if (!res.ok) {
-            const errBody = await res.json().catch(() => ({}));
-            throw new Error(errBody?.error?.message || `HTTP ${res.status}`);
-          }
-
-          const data = await res.json();
-          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (text && text.trim()) return text.trim();
-        } catch (err) {
-          lastError = err;
-        }
-      }
-
-      throw lastError || new Error('გრამატიკული ახსნის ჩატვირთვა ვერ მოხერხდა.');
-    }
-
-    // =========================================================================
-    // 6. FLOATING POPOVER UI & VIEWPORT COLLISION DETECTION
-    // =========================================================================
-    function positionPopoverNearElement(targetEl) {
-      const popover = document.getElementById('wordPopover');
-      const arrow = document.getElementById('popoverArrow');
-
-      popover.classList.remove('popover-hidden');
-      popover.classList.add('popover-visible');
-
-      const rect = targetEl.getBoundingClientRect();
-      const popWidth = popover.offsetWidth || 390;
-      const popHeight = popover.offsetHeight || 280;
-      const margin = 12;
-
-      let left = rect.left + rect.width / 2 - popWidth / 2;
-      left = Math.max(margin, Math.min(left, window.innerWidth - popWidth - margin));
-
-      const spaceBelow = window.innerHeight - rect.bottom;
-      const spaceAbove = rect.top;
-      let top;
-      let placement = 'bottom';
-
-      if (spaceBelow >= popHeight + 14 || spaceBelow >= spaceAbove) {
-        top = rect.bottom + 10;
-        placement = 'bottom';
-      } else {
-        top = Math.max(margin, rect.top - popHeight - 10);
-        placement = 'top';
-      }
-
-      popover.style.left = `${Math.round(left)}px`;
-      popover.style.top = `${Math.round(top)}px`;
-      popover.dataset.placement = placement;
-
-      const wordCenterX = rect.left + rect.width / 2;
-      const arrowLeft = Math.max(16, Math.min(wordCenterX - left - 6, popWidth - 28));
-      arrow.style.left = `${Math.round(arrowLeft)}px`;
-    }
-
-    function showPopoverNoKeyPrompt(wordObj) {
-      document.getElementById('popBaseForm').textContent = wordObj.surface;
-      document.getElementById('popArticleChip').classList.add('hidden');
-      document.getElementById('popPosChip').classList.add('hidden');
-      document.getElementById('popRektionBadge').classList.add('hidden');
-      document.getElementById('popCompanionInfo').classList.add('hidden');
-      document.getElementById('popReanalyzeBtn').classList.add('hidden');
-
-      document.getElementById('popNoKeyState').classList.remove('hidden');
-      document.getElementById('popLoadingState').classList.add('hidden');
-      document.getElementById('popErrorState').classList.add('hidden');
-      document.getElementById('popMainBody').classList.add('hidden');
-    }
-
-    function showPopoverLoading(wordObj) {
-      document.getElementById('popBaseForm').textContent = wordObj.surface;
-      document.getElementById('popArticleChip').classList.add('hidden');
-      document.getElementById('popPosChip').classList.add('hidden');
-      document.getElementById('popRektionBadge').classList.add('hidden');
-      document.getElementById('popCompanionInfo').classList.add('hidden');
-      document.getElementById('popReanalyzeBtn').classList.add('hidden');
-
-      document.getElementById('popNoKeyState').classList.add('hidden');
-      document.getElementById('popLoadingState').classList.remove('hidden');
-      document.getElementById('popErrorState').classList.add('hidden');
-      document.getElementById('popMainBody').classList.add('hidden');
-    }
-
-    function showPopoverError(message) {
-      document.getElementById('popNoKeyState').classList.add('hidden');
-      document.getElementById('popLoadingState').classList.add('hidden');
-      document.getElementById('popErrorState').classList.remove('hidden');
-      document.getElementById('popMainBody').classList.add('hidden');
-      document.getElementById('popReanalyzeBtn').classList.remove('hidden');
-      document.getElementById('popErrorMessage').textContent = message;
-    }
-
-    function renderPopoverData(wordObj, data, savedEntry) {
-      state.currentAnalysis = data;
-
-      document.getElementById('popNoKeyState').classList.add('hidden');
-      document.getElementById('popLoadingState').classList.add('hidden');
-      document.getElementById('popErrorState').classList.add('hidden');
-      document.getElementById('popMainBody').classList.remove('hidden');
-      document.getElementById('popReanalyzeBtn').classList.remove('hidden');
-
-      const articleChip = document.getElementById('popArticleChip');
-      const posChip = document.getElementById('popPosChip');
-      const rekBadge = document.getElementById('popRektionBadge');
-      const baseFormEl = document.getElementById('popBaseForm');
-      const companionInfoEl = document.getElementById('popCompanionInfo');
-
-      // Article badge: der (#2563eb), die (#e11d48), das (#059669)
-      const art = (data.article || '').trim().toLowerCase();
-      if (art === 'der' || art === 'die' || art === 'das') {
-        articleChip.classList.remove('hidden');
-        articleChip.textContent = art;
-        if (art === 'der') {
-          articleChip.style.backgroundColor = '#DBEAFE';
-          articleChip.style.color = '#2563eb';
-          articleChip.style.border = '1px solid #93C5FD';
-        } else if (art === 'die') {
-          articleChip.style.backgroundColor = '#FFE4E6';
-          articleChip.style.color = '#e11d48';
-          articleChip.style.border = '1px solid #FDA4AF';
-        } else {
-          articleChip.style.backgroundColor = '#D1FAE5';
-          articleChip.style.color = '#059669';
-          articleChip.style.border = '1px solid #6EE7B7';
-        }
-      } else {
-        articleChip.classList.add('hidden');
-      }
-
-      // Part of speech badge
-      if (data.partOfSpeech && data.partOfSpeech.trim()) {
-        posChip.classList.remove('hidden');
-        posChip.textContent = data.partOfSpeech.trim();
-      } else {
-        posChip.classList.add('hidden');
-      }
-
-      // Rektion badge
-      if (data.rektion && data.rektion.trim()) {
-        rekBadge.classList.remove('hidden');
-        rekBadge.textContent = `მართვა: ${data.rektion.trim()}`;
-      } else {
-        rekBadge.classList.add('hidden');
-      }
-
-      // Base Form
-      baseFormEl.textContent = data.baseForm || wordObj.surface;
-
-      // Companion words in sentence
-      const validCompanions = (data.companionWordIndices || [])
-        .map(n => Number(n))
-        .filter(n => Number.isInteger(n) && n >= 0 && n !== wordObj.wordIndex && wordObj.sentenceWords[n]);
-
-      if (validCompanions.length > 0) {
-        const wordsList = validCompanions.map(idx => `„${wordObj.sentenceWords[idx]}“`).join(', ');
-        companionInfoEl.textContent = `წინადადებაში დაკავშირებული ნაწილი: ${wordsList}`;
-        companionInfoEl.classList.remove('hidden');
-      } else {
-        companionInfoEl.classList.add('hidden');
-      }
-
-      // 2. Georgian Meaning
-      document.getElementById('popGeorgianMeaning').textContent = data.georgianMeaning || '—';
-
-      // 3. Full Georgian Sentence Translation
-      document.getElementById('popSentenceTranslation').textContent = data.sentenceTranslation || '—';
-
-      // 4. Highlighting Bar Active Ring
-      const currentStatus = savedEntry ? savedEntry.status : 'none';
-      document.querySelectorAll('.pop-mark-btn').forEach(btn => {
-        if (btn.dataset.color === currentStatus && currentStatus !== 'none') {
-          btn.classList.add('ring-2', 'ring-indigo-500', 'ring-offset-1');
-        } else {
-          btn.classList.remove('ring-2', 'ring-indigo-500', 'ring-offset-1');
-        }
-      });
-
-      // 5. Collapsible Grammar Note (loaded only on user click)
-      document.getElementById('popGrammarPanel').textContent = data.grammarNote || '';
-    }
-
-    function closePopover() {
-      const popover = document.getElementById('wordPopover');
-      popover.classList.remove('popover-visible');
-      popover.classList.add('popover-hidden');
-      clearActiveHighlights();
-      state.activeSelection = null;
-    }
-
-    document.addEventListener('click', (e) => {
-      const popover = document.getElementById('wordPopover');
-      if (popover.classList.contains('popover-hidden')) return;
-      if (!popover.contains(e.target) && !e.target.classList.contains('word-token')) {
-        closePopover();
-      }
-    });
-
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        closePopover();
-        closeNewTextModal();
-        closeApiModal();
-        closeVocabDrawer();
-        closeFlashcardsModal();
-      }
-    });
-
-    window.addEventListener('resize', () => {
-      if (state.activeSelection) {
-        const el = document.getElementById(state.activeSelection.tokenId);
-        if (el) positionPopoverNearElement(el);
-      }
-    });
-
-    // =========================================================================
-    // 7. INLINE EDITING, HIGHLIGHTING, TTS & GRAMMAR TOGGLE
-    // =========================================================================
-    function startInlineMeaningEdit() {
-      const currentMeaning = document.getElementById('popGeorgianMeaning').textContent.trim();
-      document.getElementById('popMeaningDisplayRow').classList.add('hidden');
-      document.getElementById('popMeaningEditRow').classList.remove('hidden');
-      const input = document.getElementById('popMeaningInput');
-      input.value = currentMeaning === '—' ? '' : currentMeaning;
-      input.focus();
-      input.select();
-    }
-
-    function cancelInlineMeaningEdit() {
-      document.getElementById('popMeaningEditRow').classList.add('hidden');
-      document.getElementById('popMeaningDisplayRow').classList.remove('hidden');
-    }
-
-    function handleInlineEditKeydown(e) {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        saveInlineMeaningEdit();
-      } else if (e.key === 'Escape') {
-        e.stopPropagation();
-        cancelInlineMeaningEdit();
-      }
-    }
-
-    function saveInlineMeaningEdit() {
-      const val = document.getElementById('popMeaningInput').value.trim();
-      if (!val || !state.activeSelection || !state.currentAnalysis) {
-        cancelInlineMeaningEdit();
-        return;
-      }
-
-      state.currentAnalysis.georgianMeaning = val;
-      document.getElementById('popGeorgianMeaning').textContent = val;
-      cancelInlineMeaningEdit();
-
-      const key = state.activeSelection.key;
-      const occId = state.activeSelection.occId;
-      const cacheKey = buildAiCacheKey(state.activeSelection);
-      if (state.aiCache[cacheKey]) {
-        state.aiCache[cacheKey].georgianMeaning = val;
-      }
-
-      if (state.savedWords[occId]) {
-        state.savedWords[occId].georgianMeaning = val;
-        state.savedWords[occId].updatedAt = Date.now();
-        saveState();
-        showToast('ქართული შესატყვისი განახლდა');
-      } else {
-        applyWordMark('yellow');
-      }
-    }
-
-    function applyWordMark(color) {
-      if (!state.activeSelection || !state.currentAnalysis) return;
-      const wordObj = state.activeSelection;
-      const data = state.currentAnalysis;
-      const occId = wordObj.occId;
-
-      if (color === 'none') {
-        delete state.savedWords[occId];
-        showToast('მონიშვნა მოიხსნა');
-      } else {
-        state.savedWords[occId] = {
-          occId,
-          key: wordObj.key,
-          surfaceForm: wordObj.surface,
-          baseForm: data.baseForm || wordObj.surface,
-          article: data.article || '',
-          rektion: data.rektion || '',
-          georgianMeaning: data.georgianMeaning || '',
-          sentence: wordObj.sentence,
-          sentenceTranslation: data.sentenceTranslation || '',
-          status: color,
-          updatedAt: Date.now()
-        };
-        const labelMap = { yellow: 'ახალი', orange: 'ვსწავლობ', green: 'ნასწავლი' };
-        showToast(`მონიშნულია: ${labelMap[color] || color}`);
-      }
-
-      saveState();
-      refreshAllSavedWordHighlights();
-      updateSavedCounter();
-
-      document.querySelectorAll('.pop-mark-btn').forEach(btn => {
-        if (btn.dataset.color === color && color !== 'none') {
-          btn.classList.add('ring-2', 'ring-indigo-500', 'ring-offset-1');
-        } else {
-          btn.classList.remove('ring-2', 'ring-indigo-500', 'ring-offset-1');
-        }
-      });
-    }
-
-    async function togglePopoverGrammar() {
-      const panel = document.getElementById('popGrammarPanel');
-      const chevron = document.getElementById('popGrammarChevron');
-      const isHidden = panel.classList.contains('hidden');
-
-      if (!isHidden) {
-        panel.classList.add('hidden');
-        chevron.textContent = '▾';
-        if (state.activeSelection) {
-          const el = document.getElementById(state.activeSelection.tokenId);
-          if (el) positionPopoverNearElement(el);
-        }
-        return;
-      }
-
-      panel.classList.remove('hidden');
-      chevron.textContent = '▴';
-
-      if (state.activeSelection && state.currentAnalysis) {
-        const wordObj = state.activeSelection;
-        const cacheKey = buildAiCacheKey(wordObj);
-        const existingNote = (state.currentAnalysis.grammarNote || '').trim();
-
-        if (existingNote) {
-          panel.textContent = existingNote;
-        } else if (state.geminiKey && state.geminiKey.length > 10) {
-          panel.textContent = 'მიმდინარეობს გრამატიკული ნიუანსის ანალიზი...';
-          const el = document.getElementById(wordObj.tokenId);
-          if (el) positionPopoverNearElement(el);
-
-          try {
-            const note = await fetchGrammarNuanceWithGemini(wordObj, state.currentAnalysis, state.geminiKey);
-            state.currentAnalysis.grammarNote = note;
-            if (state.aiCache[cacheKey]) {
-              state.aiCache[cacheKey].grammarNote = note;
-              saveState();
-            }
-            if (state.activeSelection && state.activeSelection.tokenId === wordObj.tokenId) {
-              panel.textContent = note;
-            }
-          } catch (err) {
-            if (state.activeSelection && state.activeSelection.tokenId === wordObj.tokenId) {
-              panel.textContent = err.message || 'გრამატიკული ახსნის ჩატვირთვა ვერ მოხერხდა.';
-            }
-          }
-        } else {
-          panel.textContent = `საწყისი ფორმა: ${state.currentAnalysis.baseForm}${state.currentAnalysis.rektion ? `\nმართვა: ${state.currentAnalysis.rektion}` : ''}`;
-        }
-
-        const el = document.getElementById(wordObj.tokenId);
-        if (el) positionPopoverNearElement(el);
-      }
-    }
-
-    function pronounceWord() {
-      if (!state.activeSelection || !('speechSynthesis' in window)) return;
-      const raw = (state.currentAnalysis?.baseForm || state.activeSelection.surface)
-        .replace(/·/g, '')
-        .replace(/\(.*?\)/g, '')
-        .replace(/\+.*$/, '')
-        .split(',')[0]
-        .trim();
-      const utter = new SpeechSynthesisUtterance(raw);
-      utter.lang = 'de-DE';
-      utter.rate = 0.92;
-      window.speechSynthesis.cancel();
-      window.speechSynthesis.speak(utter);
-    }
-
-    // =========================================================================
-    // 8. NEW TEXT MODAL
-    // =========================================================================
-    function openNewTextModal() {
       closePopover();
+      renderTextDropdown();
+      renderReadingCanvas();
+    }
+
+    function openNewTextModal() {
+      document.getElementById('modalTextTitle').value = '';
+      document.getElementById('modalTextContent').value = '';
       document.getElementById('newTextModal').classList.remove('hidden');
-      document.getElementById('modalTextTitle').focus();
     }
 
     function closeNewTextModal() {
@@ -1946,51 +1000,565 @@ Keep it clear, structured, and concise (3-5 short bullet lines in Georgian).`;
       document.getElementById('modalTextContent').value = SAMPLE_B1_B2_TEXT.content;
     }
 
-    function submitNewText(e) {
-      e.preventDefault();
+    function submitNewText(event) {
+      event.preventDefault();
       const title = document.getElementById('modalTextTitle').value.trim();
       const content = document.getElementById('modalTextContent').value.trim();
       if (!title || !content) return;
 
       const newObj = {
-        id: 'txt-' + Date.now(),
+        id: 'text-' + Date.now(),
         title,
         content
       };
-
       state.texts.unshift(newObj);
       state.activeTextId = newObj.id;
       saveState();
-
-      document.getElementById('modalTextTitle').value = '';
-      document.getElementById('modalTextContent').value = '';
       closeNewTextModal();
-
+      closePopover();
       renderTextDropdown();
       renderReadingCanvas();
-      showToast('ახალი ტექსტი ჩაიტვირთა');
+      showToast('ახალი ტექსტი დაემატა');
     }
 
-    // =========================================================================
-    // 9. VOCABULARY DRAWER, ACTIVE RECALL FLASHCARDS & ANKI CSV EXPORT
-    // =========================================================================
-    function updateSavedCounter() {
-      document.getElementById('savedCountBadge').textContent = getUniqueSavedEntries().length;
+    function deleteActiveCustomText() {
+      const active = getActiveText();
+      if (!active || active.id === 'text-n5') return;
+      state.texts = state.texts.filter(t => t.id !== active.id);
+      state.activeTextId = state.texts[0] ? state.texts[0].id : 'text-n5';
+      saveState();
+      closePopover();
+      renderTextDropdown();
+      renderReadingCanvas();
+      showToast('ტექსტი წაიშალა');
     }
 
-    function getUniqueSavedEntries() {
-      const seen = new Set();
-      const list = [];
-      Object.values(state.savedWords)
-        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
-        .forEach(item => {
-          const sig = `${item.baseForm}::${item.sentence}`;
-          if (!seen.has(sig)) {
-            seen.add(sig);
-            list.push(item);
-          }
+    function splitParagraphIntoSentences(paragraph) {
+      const matches = paragraph.match(/[^.!?]+[.!?]+["»”']?|[^.!?]+$/g);
+      return matches ? matches.map(s => s.trim()).filter(Boolean) : [paragraph.trim()];
+    }
+
+    function renderReadingCanvas() {
+      const canvas = document.getElementById('readingCanvas');
+      const active = getActiveText();
+      if (!canvas || !active) return;
+
+      const paragraphs = active.content.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
+      let sentenceIdx = 0;
+      let totalWords = 0;
+      let html = '';
+
+      paragraphs.forEach(para => {
+        const sentences = splitParagraphIntoSentences(para);
+        let paraHtml = '<p>';
+        sentences.forEach((sentence, sOffset) => {
+          const curSentenceIdx = sentenceIdx++;
+          const tokens = sentence.split(/(\s+)/);
+          let wordIdx = 0;
+          let sentHtml = `<span class="sentence-span" data-sidx="${curSentenceIdx}">`;
+
+          tokens.forEach(tok => {
+            if (/^\s+$/.test(tok)) {
+              sentHtml += tok;
+              return;
+            }
+            const cleanMatch = tok.match(/^([^A-Za-zÄÖÜäöüß0-9-]*)([A-Za-zÄÖÜäöüß0-9-]+(?:[.’'][A-Za-zÄÖÜäöüß]+)?)(.*)$/);
+            if (!cleanMatch) {
+              sentHtml += escapeHtml(tok);
+              return;
+            }
+            const [, leadPunct, coreWord, trailPunct] = cleanMatch;
+            const curWordIdx = wordIdx++;
+            totalWords++;
+            const occId = getOccurrenceId(active.id, curSentenceIdx, curWordIdx);
+            const saved = state.savedWords[occId];
+            const hlClass = saved && saved.color ? `hl-${saved.color}` : '';
+
+            sentHtml += `${escapeHtml(leadPunct)}<span class="word-token ${hlClass}" data-occ="${occId}" data-sidx="${curSentenceIdx}" data-widx="${curWordIdx}" data-word="${escapeHtml(coreWord)}" data-sentence="${escapeHtml(sentence)}">${escapeHtml(coreWord)}</span>${escapeHtml(trailPunct)}`;
+          });
+
+          sentHtml += '</span>';
+          paraHtml += sentHtml + (sOffset < sentences.length - 1 ? ' ' : '');
         });
-      return list;
+        paraHtml += '</p>';
+        html += paraHtml;
+      });
+
+      canvas.innerHTML = html;
+      document.getElementById('wordCountLabel').textContent = `${totalWords} სიტყვა`;
+
+      canvas.querySelectorAll('.word-token').forEach(el => {
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          onWordClicked(el);
+        });
+      });
+    }
+
+    // =========================================================================
+    // 5. GERMAN MORPHOLOGY, BUILT-IN LEXICON & GEMINI AI ANALYSIS
+    // =========================================================================
+    function analyzeLocally(word, sentence) {
+      const norm = normalizeKey(word);
+      const exact = BUILTIN_LEXICON[norm];
+      const sentenceTrans = BUILTIN_SENTENCES[sentence.trim()] || '';
+
+      if (exact) {
+        return {
+          baseForm: exact.baseForm,
+          article: exact.article || '',
+          partOfSpeech: exact.partOfSpeech || '',
+          rektion: exact.rektion || '',
+          georgianMeaning: exact.georgianMeaning,
+          sentenceTranslation: sentenceTrans,
+          grammarNote: exact.grammarNote || '',
+          companionSurface: exact.companionSurface || []
+        };
+      }
+
+      // Heuristic Rektion & Separable Prefix Detection
+      let detectedRektion = '';
+      let companionSurface = [];
+      let baseForm = word;
+      let article = '';
+      let partOfSpeech = 'სიტყვა';
+      let grammarNote = '';
+
+      if (/^[A-ZÄÖÜ]/.test(word) && sentence.indexOf(word) > 0) {
+        partOfSpeech = 'არსებითი სახელი';
+        if (/(ung|heit|keit|schaft|tät|ion)$/.test(norm)) article = 'die';
+        else if (/(chen|lein|ment|tum)$/.test(norm)) article = 'das';
+        else if (/(er|ling|ismus)$/.test(norm)) article = 'der';
+      }
+
+      for (const rule of VERB_REKTION_RULES) {
+        if (norm.includes(rule.stem)) {
+          detectedRektion = rule.formula;
+          if (rule.prep) companionSurface.push(rule.prep);
+          partOfSpeech = 'ზმნა მართვით';
+          break;
+        }
+      }
+
+      for (const pref of SEPARABLE_PREFIXES) {
+        if (norm.startsWith(pref) && norm.length > pref.length + 3) {
+          baseForm = `${pref}·${norm.slice(pref.length)}`;
+          partOfSpeech = 'თავსართმოცილებადი ზმნა';
+          grammarNote = `თავსართმოცილებადი ზმნა („${pref}-“). მთავარ წინადადებაში აწმყო და წარსულ თხრობით დროში თავსართი წინადადების ბოლოში გადადის.`;
+          break;
+        }
+      }
+
+      return {
+        baseForm,
+        article,
+        partOfSpeech,
+        rektion: detectedRektion,
+        georgianMeaning: '',
+        sentenceTranslation: sentenceTrans,
+        grammarNote,
+        companionSurface
+      };
+    }
+
+    async function fetchGoogleTranslateFallback(text) {
+      try {
+        const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=de&tl=ka&dt=t&q=${encodeURIComponent(text)}`;
+        const res = await fetch(url);
+        if (!res.ok) return '';
+        const data = await res.json();
+        if (Array.isArray(data) && Array.isArray(data[0])) {
+          return data[0].map(seg => seg[0] || '').join('').trim();
+        }
+      } catch (e) {}
+      return '';
+    }
+
+    async function fetchGeminiAnalysis(word, sentence) {
+      if (!state.geminiKey) return null;
+
+      const prompt = `Analyze the German word "${word}" in the exact context of this sentence: "${sentence}".
+Respond ONLY with valid JSON (no markdown) with these exact keys:
+{
+  "baseForm": "dictionary base form (e.g. der Erfolg (Pl. -e) or sich aus·sprechen or warten)",
+  "article": "der | die | das | empty string",
+  "partOfSpeech": "Georgian POS label",
+  "rektion": "e.g. warten auf + Akkusativ or empty string",
+  "georgianMeaning": "accurate contextual Georgian translation of this word/verb phrase",
+  "sentenceTranslation": "natural, complete Georgian translation of the entire German sentence",
+  "grammarNote": "concise 2-sentence explanation in Georgian covering case, separable prefix, tense, or Rektion in this sentence",
+  "companionSurface": ["array of exact companion surface words in this sentence such as separated prefix or governed preposition, or empty"]
+}`;
+
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(state.geminiKey)}`;
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.15,
+            responseMimeType: 'application/json'
+          }
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`Gemini API HTTP ${response.status}`);
+      }
+
+      const payload = await response.json();
+      const rawText = payload?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim();
+      return JSON.parse(cleaned);
+    }
+
+    // =========================================================================
+    // 6. WORD CLICK, POPOVER RENDERING & POSITIONING
+    // =========================================================================
+    function clearActiveTokenHighlights() {
+      document.querySelectorAll('.word-active-primary, .word-active-companion').forEach(el => {
+        el.classList.remove('word-active-primary', 'word-active-companion');
+      });
+      document.querySelectorAll('.sentence-active').forEach(el => {
+        el.classList.remove('sentence-active');
+      });
+    }
+
+    function highlightCompanionsInSentence(sentenceIdx, primaryWordIdx, companionWords) {
+      if (!Array.isArray(companionWords) || companionWords.length === 0) return;
+      const targets = new Set(companionWords.map(w => normalizeKey(w)));
+      document.querySelectorAll(`.word-token[data-sidx="${sentenceIdx}"]`).forEach(tok => {
+        const wIdx = Number(tok.dataset.widx);
+        if (wIdx === primaryWordIdx) return;
+        if (targets.has(normalizeKey(tok.dataset.word))) {
+          tok.classList.add('word-active-companion');
+        }
+      });
+    }
+
+    function positionPopoverNearElement(targetEl) {
+      const popover = document.getElementById('wordPopover');
+      const arrow = document.getElementById('popoverArrow');
+      if (!popover || !targetEl) return;
+
+      popover.classList.remove('popover-hidden');
+      popover.classList.add('popover-visible');
+
+      const rect = targetEl.getBoundingClientRect();
+      const popRect = popover.getBoundingClientRect();
+      const margin = 12;
+
+      let left = rect.left + rect.width / 2 - popRect.width / 2;
+      left = Math.max(margin, Math.min(window.innerWidth - popRect.width - margin, left));
+
+      let top = rect.bottom + 10;
+      let placement = 'bottom';
+
+      if (top + popRect.height > window.innerHeight - margin && rect.top - popRect.height - 10 > margin) {
+        top = rect.top - popRect.height - 10;
+        placement = 'top';
+      }
+
+      popover.style.left = `${Math.round(left)}px`;
+      popover.style.top = `${Math.round(top)}px`;
+      popover.dataset.placement = placement;
+
+      if (arrow) {
+        const arrowLeft = Math.max(18, Math.min(popRect.width - 30, rect.left + rect.width / 2 - left - 6));
+        arrow.style.left = `${Math.round(arrowLeft)}px`;
+      }
+    }
+
+    function closePopover() {
+      const popover = document.getElementById('wordPopover');
+      if (popover) {
+        popover.classList.remove('popover-visible');
+        popover.classList.add('popover-hidden');
+      }
+      clearActiveTokenHighlights();
+      state.activeSelection = null;
+    }
+
+    async function onWordClicked(tokenEl, forceRefresh = false) {
+      const occId = tokenEl.dataset.occ;
+      const word = tokenEl.dataset.word;
+      const sentence = tokenEl.dataset.sentence;
+      const sentenceIdx = Number(tokenEl.dataset.sidx);
+      const wordIdx = Number(tokenEl.dataset.widx);
+
+      clearActiveTokenHighlights();
+      tokenEl.classList.add('word-active-primary');
+      const sentEl = tokenEl.closest('.sentence-span');
+      if (sentEl) sentEl.classList.add('sentence-active');
+
+      state.activeSelection = {
+        occId,
+        word,
+        sentence,
+        sentenceIdx,
+        wordIdx,
+        textId: state.activeTextId,
+        element: tokenEl
+      };
+
+      // Reset popover sub-panels
+      document.getElementById('popMeaningEditRow').classList.add('hidden');
+      document.getElementById('popMeaningDisplayRow').classList.remove('hidden');
+      document.getElementById('popGrammarPanel').classList.add('hidden');
+      document.getElementById('popGrammarChevron').textContent = '▾';
+      document.getElementById('popNoKeyState').classList.add('hidden');
+      document.getElementById('popErrorState').classList.add('hidden');
+
+      const cacheKey = `${normalizeKey(word)}::${sentence.trim()}`;
+      const savedEntry = state.savedWords[occId];
+      let analysis = (!forceRefresh && state.aiCache[cacheKey]) ? { ...state.aiCache[cacheKey] } : null;
+
+      if (!analysis) {
+        const localData = analyzeLocally(word, sentence);
+        if (!forceRefresh && localData.georgianMeaning && localData.sentenceTranslation) {
+          analysis = localData;
+          state.aiCache[cacheKey] = analysis;
+          saveState();
+        } else {
+          // Show loading state while resolving translation/AI
+          document.getElementById('popBaseForm').textContent = localData.baseForm || word;
+          document.getElementById('popMainBody').classList.add('hidden');
+          document.getElementById('popLoadingState').classList.remove('hidden');
+          positionPopoverNearElement(tokenEl);
+
+          try {
+            if (state.geminiKey) {
+              analysis = await fetchGeminiAnalysis(word, sentence);
+            }
+          } catch (err) {
+            console.warn('Gemini fallback triggered:', err);
+          }
+
+          if (!analysis) {
+            const [wordKa, sentKa] = await Promise.all([
+              localData.georgianMeaning ? Promise.resolve(localData.georgianMeaning) : fetchGoogleTranslateFallback(word),
+              localData.sentenceTranslation ? Promise.resolve(localData.sentenceTranslation) : fetchGoogleTranslateFallback(sentence)
+            ]);
+            analysis = {
+              ...localData,
+              georgianMeaning: wordKa || localData.georgianMeaning || word,
+              sentenceTranslation: sentKa || localData.sentenceTranslation || 'წინადადების თარგმანი ვერ ჩაიტვირთა.',
+              grammarNote: localData.grammarNote || `საწყისი ფორმა: ${localData.baseForm || word}`
+            };
+          }
+
+          state.aiCache[cacheKey] = analysis;
+          saveState();
+        }
+      }
+
+      if (savedEntry && savedEntry.georgianMeaning) {
+        analysis.georgianMeaning = savedEntry.georgianMeaning;
+      }
+
+      state.currentAnalysis = analysis;
+      renderPopoverContent(analysis, savedEntry ? savedEntry.color : 'none');
+      positionPopoverNearElement(tokenEl);
+    }
+
+    function forceReanalyzeCurrentWord() {
+      if (state.activeSelection && state.activeSelection.element) {
+        onWordClicked(state.activeSelection.element, true);
+      }
+    }
+
+    function renderPopoverContent(analysis, activeColor) {
+      document.getElementById('popLoadingState').classList.add('hidden');
+      document.getElementById('popErrorState').classList.add('hidden');
+      document.getElementById('popMainBody').classList.remove('hidden');
+
+      const artChip = document.getElementById('popArticleChip');
+      if (analysis.article) {
+        artChip.textContent = analysis.article;
+        artChip.className = 'px-2 py-0.5 rounded-md text-[11px] font-bold ';
+        if (analysis.article === 'der') artChip.className += 'bg-blue-100 text-blue-800 border border-blue-200';
+        else if (analysis.article === 'die') artChip.className += 'bg-rose-100 text-rose-800 border border-rose-200';
+        else artChip.className += 'bg-emerald-100 text-emerald-800 border border-emerald-200';
+      } else {
+        artChip.className = 'hidden';
+      }
+
+      const posChip = document.getElementById('popPosChip');
+      if (analysis.partOfSpeech) {
+        posChip.textContent = analysis.partOfSpeech;
+        posChip.classList.remove('hidden');
+      } else {
+        posChip.classList.add('hidden');
+      }
+
+      const rekBadge = document.getElementById('popRektionBadge');
+      if (analysis.rektion) {
+        rekBadge.textContent = analysis.rektion;
+        rekBadge.classList.remove('hidden');
+      } else {
+        rekBadge.classList.add('hidden');
+      }
+
+      document.getElementById('popBaseForm').textContent = analysis.baseForm || (state.activeSelection ? state.activeSelection.word : '');
+      document.getElementById('popGeorgianMeaning').textContent = analysis.georgianMeaning || '—';
+      document.getElementById('popSentenceTranslation').textContent = analysis.sentenceTranslation || '—';
+
+      const compInfo = document.getElementById('popCompanionInfo');
+      if (Array.isArray(analysis.companionSurface) && analysis.companionSurface.length > 0 && state.activeSelection) {
+        compInfo.textContent = `დაკავშირებული ნაწილი წინადადებაში: ${analysis.companionSurface.join(', ')}`;
+        compInfo.classList.remove('hidden');
+        highlightCompanionsInSentence(state.activeSelection.sentenceIdx, state.activeSelection.wordIdx, analysis.companionSurface);
+      } else {
+        compInfo.classList.add('hidden');
+      }
+
+      const grammarPanel = document.getElementById('popGrammarPanel');
+      grammarPanel.textContent = analysis.grammarNote || 'დამატებითი გრამატიკული შენიშვნა ამ სიტყვისთვის არ არის.';
+
+      document.querySelectorAll('.pop-mark-btn').forEach(btn => {
+        const isSelected = btn.dataset.color === activeColor && activeColor !== 'none';
+        btn.classList.toggle('ring-2', isSelected);
+        btn.classList.toggle('ring-indigo-600', isSelected);
+      });
+    }
+
+    function togglePopoverGrammar() {
+      const panel = document.getElementById('popGrammarPanel');
+      const chev = document.getElementById('popGrammarChevron');
+      const isHidden = panel.classList.contains('hidden');
+      panel.classList.toggle('hidden', !isHidden);
+      chev.textContent = isHidden ? '▴' : '▾';
+      if (state.activeSelection && state.activeSelection.element) {
+        positionPopoverNearElement(state.activeSelection.element);
+      }
+    }
+
+    function pronounceWord() {
+      const text = (state.currentAnalysis && state.currentAnalysis.baseForm)
+        ? state.currentAnalysis.baseForm.replace(/·/g, '').split('(')[0].trim()
+        : (state.activeSelection ? state.activeSelection.word : '');
+      if (!text || !('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'de-DE';
+      utter.rate = 0.92;
+      window.speechSynthesis.speak(utter);
+    }
+
+    // =========================================================================
+    // 7. INLINE MEANING EDITING & OCCURRENCE-ONLY HIGHLIGHTING
+    // =========================================================================
+    function startInlineMeaningEdit() {
+      const displayRow = document.getElementById('popMeaningDisplayRow');
+      const editRow = document.getElementById('popMeaningEditRow');
+      const input = document.getElementById('popMeaningInput');
+      input.value = document.getElementById('popGeorgianMeaning').textContent.trim();
+      displayRow.classList.add('hidden');
+      editRow.classList.remove('hidden');
+      input.focus();
+      input.select();
+    }
+
+    function handleInlineEditKeydown(event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        saveInlineMeaningEdit();
+      } else if (event.key === 'Escape') {
+        document.getElementById('popMeaningEditRow').classList.add('hidden');
+        document.getElementById('popMeaningDisplayRow').classList.remove('hidden');
+      }
+    }
+
+    function saveInlineMeaningEdit() {
+      const input = document.getElementById('popMeaningInput');
+      const newMeaning = input.value.trim();
+      document.getElementById('popMeaningEditRow').classList.add('hidden');
+      document.getElementById('popMeaningDisplayRow').classList.remove('hidden');
+
+      if (!newMeaning || !state.activeSelection || !state.currentAnalysis) return;
+      state.currentAnalysis.georgianMeaning = newMeaning;
+      document.getElementById('popGeorgianMeaning').textContent = newMeaning;
+
+      const { occId, word, sentence, textId } = state.activeSelection;
+      const cacheKey = `${normalizeKey(word)}::${sentence.trim()}`;
+      if (state.aiCache[cacheKey]) {
+        state.aiCache[cacheKey].georgianMeaning = newMeaning;
+      }
+
+      if (state.savedWords[occId]) {
+        state.savedWords[occId].georgianMeaning = newMeaning;
+      } else {
+        state.savedWords[occId] = {
+          occId,
+          textId,
+          word,
+          baseForm: state.currentAnalysis.baseForm || word,
+          article: state.currentAnalysis.article || '',
+          rektion: state.currentAnalysis.rektion || '',
+          georgianMeaning: newMeaning,
+          sentence,
+          sentenceTranslation: state.currentAnalysis.sentenceTranslation || '',
+          color: 'yellow',
+          updatedAt: Date.now()
+        };
+        if (state.activeSelection.element) {
+          state.activeSelection.element.classList.add('hl-yellow');
+        }
+      }
+
+      saveState();
+      updateSavedCounter();
+      showToast('ქართული შესატყვისი განახლდა');
+    }
+
+    function applyWordMark(color) {
+      if (!state.activeSelection || !state.currentAnalysis) return;
+      const { occId, word, sentence, textId, element } = state.activeSelection;
+
+      if (element) {
+        element.classList.remove('hl-yellow', 'hl-orange', 'hl-green');
+      }
+
+      if (color === 'none') {
+        delete state.savedWords[occId];
+      } else {
+        if (element) element.classList.add(`hl-${color}`);
+        state.savedWords[occId] = {
+          occId,
+          textId,
+          word,
+          baseForm: state.currentAnalysis.baseForm || word,
+          article: state.currentAnalysis.article || '',
+          rektion: state.currentAnalysis.rektion || '',
+          georgianMeaning: state.currentAnalysis.georgianMeaning || word,
+          sentence,
+          sentenceTranslation: state.currentAnalysis.sentenceTranslation || '',
+          color,
+          updatedAt: Date.now()
+        };
+      }
+
+      document.querySelectorAll('.pop-mark-btn').forEach(btn => {
+        const isSelected = btn.dataset.color === color && color !== 'none';
+        btn.classList.toggle('ring-2', isSelected);
+        btn.classList.toggle('ring-indigo-600', isSelected);
+      });
+
+      saveState();
+      updateSavedCounter();
+    }
+
+    // =========================================================================
+    // 8. SAVED WORDS DRAWER & ACTIVE RECALL FLASHCARDS
+    // =========================================================================
+    function getUniqueSavedEntries() {
+      return Object.values(state.savedWords).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    }
+
+    function updateSavedCounter() {
+      const badge = document.getElementById('savedCountBadge');
+      if (badge) badge.textContent = String(Object.keys(state.savedWords).length);
     }
 
     function openVocabDrawer() {
@@ -2003,163 +1571,137 @@ Keep it clear, structured, and concise (3-5 short bullet lines in Georgian).`;
       document.getElementById('vocabDrawerOverlay').classList.add('hidden');
     }
 
-    function filterDrawerWords(status) {
-      state.drawerFilter = status;
+    function filterDrawerWords(color) {
+      state.drawerFilter = color;
       document.querySelectorAll('.d-filter-btn').forEach(btn => {
-        if (btn.dataset.dfilter === status) {
-          btn.classList.add('ring-2', 'ring-indigo-500');
-        } else {
-          btn.classList.remove('ring-2', 'ring-indigo-500');
-        }
+        const active = btn.dataset.dfilter === color;
+        btn.classList.toggle('ring-2', active);
+        btn.classList.toggle('ring-indigo-500', active);
       });
+      renderDrawerWordList();
+    }
+
+    function removeSavedWordById(occId) {
+      delete state.savedWords[occId];
+      saveState();
+      updateSavedCounter();
+      renderReadingCanvas();
       renderDrawerWordList();
     }
 
     function renderDrawerWordList() {
       const container = document.getElementById('drawerWordsList');
-      const query = (document.getElementById('drawerSearchInput')?.value || '').trim().toLowerCase();
+      if (!container) return;
 
-      const words = getUniqueSavedEntries().filter(w => {
-        if (state.drawerFilter !== 'all' && w.status !== state.drawerFilter) return false;
-        if (!query) return true;
-        return (
-          (w.baseForm || '').toLowerCase().includes(query) ||
-          (w.georgianMeaning || '').toLowerCase().includes(query) ||
-          (w.sentence || '').toLowerCase().includes(query)
+      const query = normalizeKey(document.getElementById('drawerSearchInput')?.value || '');
+      let items = getUniqueSavedEntries();
+
+      if (state.drawerFilter !== 'all') {
+        items = items.filter(it => it.color === state.drawerFilter);
+      }
+
+      if (query) {
+        items = items.filter(it =>
+          normalizeKey(it.baseForm).includes(query) ||
+          normalizeKey(it.word).includes(query) ||
+          normalizeKey(it.georgianMeaning).includes(query)
         );
-      });
+      }
 
-      if (words.length === 0) {
-        container.innerHTML = `
-          <div class="text-center py-12 px-4 bg-slate-50 rounded-2xl border border-slate-200/80">
-            <p class="text-sm font-semibold text-slate-700">მონიშნული სიტყვები ვერ მოიძებნა</p>
-            <p class="text-xs text-slate-400 mt-1">დააჭირეთ ტექსტში ნებისმიერ სიტყვას და აირჩიეთ მონიშვნის ფერი.</p>
-          </div>
-        `;
+      if (items.length === 0) {
+        container.innerHTML = `<div class="text-center py-12 text-xs sm:text-sm text-slate-400">მონიშნული სიტყვები ჯერ არ არის. დააჭირეთ ტექსტში ნებისმიერ სიტყვას და აირჩიეთ სტატუსი.</div>`;
         return;
       }
 
-      container.innerHTML = words.map(item => {
-        const badgeMap = {
-          yellow: '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-yellow-100 text-yellow-900">ახალი</span>',
-          orange: '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-100 text-orange-900">ვსწავლობ</span>',
-          green: '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-green-100 text-green-900">ნასწავლი</span>'
-        };
-        const rekTag = item.rektion
-          ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sky-100 text-sky-800">${escapeHtml(item.rektion)}</span>`
-          : '';
-        return `
-          <div class="p-3.5 rounded-2xl border border-slate-200 bg-white space-y-2 shadow-2xs">
-            <div class="flex items-start justify-between gap-2">
-              <div class="space-y-1">
-                <div class="font-bold font-serif text-base text-slate-900">${escapeHtml(item.baseForm)}</div>
-                ${rekTag ? `<div>${rekTag}</div>` : ''}
+      const colorBadges = {
+        yellow: '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-yellow-100 text-yellow-900">ახალი</span>',
+        orange: '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-orange-100 text-orange-900">ვსწავლობ</span>',
+        green: '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-green-100 text-green-900">ნასწავლი</span>'
+      };
+
+      container.innerHTML = items.map(item => `
+        <div class="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-1.5">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                ${colorBadges[item.color] || ''}
+                ${item.rektion ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-sky-100 text-sky-800">${escapeHtml(item.rektion)}</span>` : ''}
               </div>
-              <div class="flex items-center gap-1.5 shrink-0">
-                ${badgeMap[item.status] || ''}
-                <button onclick="deleteWordFromDrawer('${escapeAttr(item.occId || item.key)}')" class="text-xs text-slate-400 hover:text-rose-600 px-1" title="წაშლა">&times;</button>
-              </div>
+              <div class="font-bold font-serif text-slate-900 text-sm sm:text-base mt-1">${escapeHtml(item.baseForm)}</div>
+              <div class="text-xs sm:text-sm font-bold text-indigo-900">${escapeHtml(item.georgianMeaning)}</div>
             </div>
-            <div class="text-sm font-semibold text-indigo-950">${escapeHtml(item.georgianMeaning)}</div>
-            <div class="text-xs text-slate-500 bg-stone-50 p-2 rounded-xl border border-stone-100 space-y-1">
-              <p class="font-serif italic text-slate-700">„${escapeHtml(item.sentence)}“</p>
-              <p>${escapeHtml(item.sentenceTranslation)}</p>
-            </div>
+            <button onclick="removeSavedWordById('${escapeAttr(item.occId)}')" class="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="წაშლა">
+              &times;
+            </button>
           </div>
-        `;
-      }).join('');
+          <p class="text-[11px] font-serif italic text-slate-600 leading-relaxed border-t border-slate-200/70 pt-1.5">${escapeHtml(item.sentence)}</p>
+        </div>
+      `).join('');
     }
 
-    function deleteWordFromDrawer(id) {
-      delete state.savedWords[id];
-      saveState();
-      refreshAllSavedWordHighlights();
-      updateSavedCounter();
-      renderDrawerWordList();
-      showToast('სიტყვა წაიშალა');
-    }
-
-    // Active Recall Flashcards Modal (Georgian Front -> German Back)
     function openFlashcardsModal() {
-      const list = getUniqueSavedEntries();
-      if (list.length === 0) {
-        showToast('გამეორებისთვის ჯერ მონიშნეთ სიტყვები');
+      const items = getUniqueSavedEntries();
+      if (items.length === 0) {
+        showToast('გამეორებისთვის მონიშნეთ მინიმუმ 1 სიტყვა');
         return;
       }
-
-      const order = { yellow: 1, orange: 2, green: 3 };
-      state.flashcards = [...list].sort((a, b) => (order[a.status] || 4) - (order[b.status] || 4));
+      state.flashcards = items;
       state.fcIdx = 0;
       state.fcFlipped = false;
-
+      closeVocabDrawer();
       document.getElementById('flashcardsModal').classList.remove('hidden');
-      renderFlashcard();
+      renderCurrentFlashcard();
     }
 
     function closeFlashcardsModal() {
       document.getElementById('flashcardsModal').classList.add('hidden');
     }
 
-    function renderFlashcard() {
-      const total = state.flashcards.length;
-      if (total === 0) return;
-      const card = state.flashcards[state.fcIdx % total];
-      state.fcFlipped = false;
-
-      document.getElementById('fcProgressLabel').textContent = `${(state.fcIdx % total) + 1} / ${total}`;
-      document.getElementById('fcSideIndicator').textContent = 'წინა მხარე (ქართული)';
-      document.getElementById('fcBackView').classList.add('hidden');
-
-      // Front: Georgian meaning + Georgian sentence translation
+    function renderCurrentFlashcard() {
+      const card = state.flashcards[state.fcIdx];
+      if (!card) return;
+      document.getElementById('fcProgressLabel').textContent = `${state.fcIdx + 1} / ${state.flashcards.length}`;
       document.getElementById('fcFrontGeorgian').textContent = card.georgianMeaning;
-      document.getElementById('fcFrontSentenceKa').textContent = card.sentenceTranslation
-        ? `„${card.sentenceTranslation}“`
+      document.getElementById('fcFrontSentenceKa').textContent = card.sentenceTranslation || '';
+
+      const badges = document.getElementById('fcBackBadges');
+      badges.innerHTML = card.rektion
+        ? `<span class="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-sky-100 text-sky-800">${escapeHtml(card.rektion)}</span>`
         : '';
-
-      // Back: German baseForm + article/rektion + German example sentence
-      const badgesEl = document.getElementById('fcBackBadges');
-      badgesEl.innerHTML = '';
-      if (card.article) {
-        const span = document.createElement('span');
-        span.className = 'px-2 py-0.5 rounded-md text-[11px] font-bold bg-indigo-100 text-indigo-800';
-        span.textContent = card.article;
-        badgesEl.appendChild(span);
-      }
-      if (card.rektion) {
-        const span = document.createElement('span');
-        span.className = 'px-2 py-0.5 rounded-md text-[11px] font-semibold bg-sky-100 text-sky-800';
-        span.textContent = `მართვა: ${card.rektion}`;
-        badgesEl.appendChild(span);
-      }
-
       document.getElementById('fcBackGermanBase').textContent = card.baseForm;
-      document.getElementById('fcBackSentenceDe').textContent = `„${card.sentence}“`;
+      document.getElementById('fcBackSentenceDe').textContent = card.sentence;
+
+      document.getElementById('fcFrontView').classList.toggle('hidden', state.fcFlipped);
+      document.getElementById('fcBackView').classList.toggle('hidden', !state.fcFlipped);
+      document.getElementById('fcSideIndicator').textContent = state.fcFlipped ? 'გერმანული ფორმა' : 'ქართული მნიშვნელობა';
     }
 
     function flipFlashcard() {
       state.fcFlipped = !state.fcFlipped;
-      document.getElementById('fcBackView').classList.toggle('hidden', !state.fcFlipped);
-      document.getElementById('fcSideIndicator').textContent = state.fcFlipped
-        ? 'უკანა მხარე (გერმანული)'
-        : 'წინა მხარე (ქართული)';
+      renderCurrentFlashcard();
     }
 
-    function gradeFlashcard(status) {
-      const total = state.flashcards.length;
-      if (total === 0) return;
-      const card = state.flashcards[state.fcIdx % total];
-      const storageKey = card.occId || card.key;
-      if (state.savedWords[storageKey]) {
-        state.savedWords[storageKey].status = status;
-        state.savedWords[storageKey].updatedAt = Date.now();
+    function gradeFlashcard(newColor) {
+      const card = state.flashcards[state.fcIdx];
+      if (card && state.savedWords[card.occId]) {
+        state.savedWords[card.occId].color = newColor;
+        state.savedWords[card.occId].updatedAt = Date.now();
         saveState();
-        refreshAllSavedWordHighlights();
-        renderDrawerWordList();
+        renderReadingCanvas();
       }
-      state.fcIdx++;
-      renderFlashcard();
+      if (state.fcIdx + 1 < state.flashcards.length) {
+        state.fcIdx++;
+        state.fcFlipped = false;
+        renderCurrentFlashcard();
+      } else {
+        closeFlashcardsModal();
+        showToast('ბარათების სესია დასრულდა!');
+      }
     }
 
+    // =========================================================================
+    // 9. ANKI CSV & FULL BACKUP JSON EXPORT / IMPORT
+    // =========================================================================
     function exportAnkiCSV() {
       const list = getUniqueSavedEntries();
       if (list.length === 0) {
@@ -2185,6 +1727,84 @@ Keep it clear, structured, and concise (3-5 short bullet lines in Georgian).`;
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
       showToast('Anki CSV ფაილი გადმოიწერა');
+    }
+
+    // Full Backup Export / Import (preserves all custom texts, saved words, and edits)
+    function exportBackupJSON() {
+      const backupPayload = {
+        app: 'LiesTexteEinfach.ge',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        texts: state.texts,
+        activeTextId: state.activeTextId,
+        savedWords: state.savedWords,
+        aiCache: state.aiCache
+      };
+
+      const blob = new Blob([JSON.stringify(backupPayload, null, 2)], { type: 'application/json;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `LiesTexteEinfach_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('სარეზერვო ასლი (.json) შენახულია');
+    }
+
+    function triggerImportBackup() {
+      const input = document.getElementById('backupFileInput');
+      if (input) {
+        input.value = '';
+        input.click();
+      }
+    }
+
+    function handleImportBackupFile(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = JSON.parse(e.target.result);
+          if (!data || typeof data !== 'object') {
+            throw new Error('არასწორი ფაილი');
+          }
+
+          // Merge imported custom texts without overwriting existing ones
+          if (Array.isArray(data.texts)) {
+            const existingIds = new Set(state.texts.map(t => t.id));
+            data.texts.forEach(t => {
+              if (t && t.id && t.title && t.content && !existingIds.has(t.id)) {
+                state.texts.push(t);
+                existingIds.add(t.id);
+              }
+            });
+          }
+
+          // Merge saved words & manual Georgian edits
+          if (data.savedWords && typeof data.savedWords === 'object') {
+            state.savedWords = { ...state.savedWords, ...data.savedWords };
+          }
+
+          // Merge cached translations
+          if (data.aiCache && typeof data.aiCache === 'object') {
+            state.aiCache = { ...state.aiCache, ...data.aiCache };
+          }
+
+          saveState();
+          renderTextDropdown();
+          renderReadingCanvas();
+          updateSavedCounter();
+          renderDrawerWordList();
+          showToast('მასალები წარმატებით აღდგა და გაერთიანდა');
+        } catch (err) {
+          showToast('ასლის წაკითხვა ვერ მოხერხდა');
+        }
+      };
+      reader.readAsText(file);
     }
 
     // =========================================================================

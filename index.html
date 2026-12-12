@@ -1711,8 +1711,8 @@ Respond ONLY with valid JSON (no markdown) with these exact keys:
 
       const rows = list.map(item => {
         const rekLine = item.rektion ? `<br><small>Rektion: ${item.rektion}</small>` : '';
-        const front = `${item.baseForm}${rekLine}<br><br><i>${item.sentence}</i>`;
-        const back = `<b>${item.georgianMeaning}</b><br><br>${item.sentenceTranslation}`;
+        const front = `<b>${item.georgianMeaning}</b><br><br>${item.sentenceTranslation}`;
+        const back = `${item.baseForm}${rekLine}<br><br><i>${item.sentence}</i>`;
         return `"${front.replace(/"/g, '""')}","${back.replace(/"/g, '""')}"`;
       });
 

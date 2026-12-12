@@ -1025,6 +1025,19 @@ Bei süchtigen Jugendlichen nutzt die Aufklärungsarbeit nichts mehr. Eine mögl
           state.aiCache = storedCache;
         }
 
+        // Automatically purge old broken heuristic entries (e.g. capitalized nouns split as verbs)
+        let cacheCleaned = false;
+        Object.keys(state.aiCache).forEach(k => {
+          const entry = state.aiCache[k];
+          if (entry && typeof entry.baseForm === 'string' && entry.baseForm.includes('·') && entry.partOfSpeech === 'თავსართმოცილებადი ზმნა') {
+            delete state.aiCache[k];
+            cacheCleaned = true;
+          }
+        });
+        if (cacheCleaned) {
+          saveState();
+        }
+
         const storedKey = localStorage.getItem(KEYS.GEMINI_KEY);
         if (storedKey) {
           state.geminiKey = storedKey.trim();

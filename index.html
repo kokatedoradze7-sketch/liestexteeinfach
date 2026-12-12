@@ -219,6 +219,11 @@
           <span class="text-sm leading-none block">⚙</span>
           <span id="aiStatusDot" class="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-[#FAF9F6]"></span>
         </button>
+
+        <button onclick="openFeedbackModal()" class="inline-flex items-center gap-1.5 px-2.5 py-2 sm:px-3 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-stone-200 shadow-2xs transition-colors" title="უკუკავშირი და სტატისტიკა">
+          <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" /></svg>
+          <span class="hidden md:inline">უკუკავშირი</span>
+        </button>
       </div>
     </div>
   </header>
@@ -256,7 +261,14 @@
           <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-orange-200 border border-orange-500"></span> ვსწავლობ</span>
           <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-green-200 border border-green-500"></span> ნასწავლი</span>
         </div>
-        <span id="wordCountLabel">0 სიტყვა</span>
+        <div class="flex items-center gap-3">
+          <span id="visitorStatsFooter" class="inline-flex items-center gap-1.5 text-slate-500 font-medium" title="უნიკალური მომხმარებლები">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            <span>მომხმარებელი: <strong id="uniqueUsersCountLabel">1</strong></span>
+          </span>
+          <span>•</span>
+          <span id="wordCountLabel">0 სიტყვა</span>
+        </div>
       </div>
     </article>
   </main>
@@ -598,6 +610,117 @@
     <div id="toastText" class="px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-medium shadow-lg"></div>
   </div>
 
+  <!-- ======================================================================= -->
+  <!-- MODAL: USER FEEDBACK (MODERATION FILTER) & CREATOR ANALYTICS PANEL      -->
+  <!-- ======================================================================= -->
+  <div id="feedbackModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900">უკუკავშირი და იდეები</h2>
+          <p class="text-xs text-slate-500">გაგვიზიარეთ შენიშვნა საიტის გასაუმჯობესებლად</p>
+        </div>
+        <button onclick="closeFeedbackModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+
+      <!-- Mode Switcher: User Feedback Form vs Creator Stats Panel -->
+      <div class="flex items-center gap-2 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
+        <button id="fbTabFormBtn" type="button" onclick="switchFeedbackTab('form')" class="flex-1 py-1.5 rounded-lg bg-white text-slate-900 shadow-2xs transition-all">
+          შენიშვნის გაგზავნა
+        </button>
+        <button id="fbTabAdminBtn" type="button" onclick="switchFeedbackTab('admin')" class="flex-1 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition-all">
+          სტატისტიკა და შემოსული (<span id="feedbackCountBadge">0</span>)
+        </button>
+      </div>
+
+      <!-- TAB 1: PUBLIC USER FEEDBACK FORM (WITH PROFANITY & SPAM SHIELD) -->
+      <form id="feedbackFormView" onsubmit="submitUserFeedback(event)" class="space-y-3.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="fbCategory" class="block text-xs font-semibold text-slate-600 mb-1">თემა</label>
+            <select id="fbCategory" class="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="idea">💡 ახალი იდეა / ფუნქცია</option>
+              <option value="bug">🛠 ხარვეზი / შეცდომა</option>
+              <option value="translation">📖 თარგმანის / გრამატიკის შენიშვნა</option>
+              <option value="review">⭐ ზოგადი შეფასება</option>
+            </select>
+          </div>
+          <div>
+            <label for="fbAuthorName" class="block text-xs font-semibold text-slate-600 mb-1">სახელი (არასავალდებულო)</label>
+            <input id="fbAuthorName" type="text" maxlength="40" placeholder="მაგ: ანა / სტუდენტი" class="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white" />
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label for="fbMessageText" class="block text-xs font-semibold text-slate-600">თქვენი შენიშვნა ან შეთავაზება</label>
+            <span id="fbCharCounter" class="text-[11px] text-slate-400">0 / 500</span>
+          </div>
+          <textarea id="fbMessageText" rows="4" maxlength="500" required oninput="updateFbCharCount()" placeholder="დაწერეთ კონკრეტული შენიშვნა ან რა ფუნქციის დამატებას ისურვებდით..." class="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white leading-relaxed"></textarea>
+        </div>
+
+        <!-- Moderation Warning Banner -->
+        <div id="fbModerationError" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800 leading-relaxed"></div>
+
+        <div class="flex items-center justify-between pt-1">
+          <span class="text-[11px] text-slate-400">🛡 ავტომატური ცენზურისა და სპამის ფილტრი ჩართულია</span>
+          <button type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-xs transition-colors">
+            გაგზავნა
+          </button>
+        </div>
+      </form>
+
+      <!-- TAB 2: CREATOR ANALYTICS & INBOX (PIN PROTECTED) -->
+      <div id="feedbackAdminView" class="hidden space-y-4">
+        <!-- Live Counter Cards -->
+        <div class="grid grid-cols-3 gap-2.5 text-center">
+          <div class="p-3 rounded-xl bg-indigo-50/70 border border-indigo-100">
+            <div id="statUniqueUsers" class="text-lg sm:text-xl font-bold text-indigo-900">1</div>
+            <div class="text-[11px] font-medium text-indigo-700">ახალი მომხმარებელი</div>
+          </div>
+          <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-100">
+            <div id="statTotalVisits" class="text-lg sm:text-xl font-bold text-emerald-900">1</div>
+            <div class="text-[11px] font-medium text-emerald-700">საერთო ვიზიტი</div>
+          </div>
+          <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-100">
+            <div id="statFeedbackTotal" class="text-lg sm:text-xl font-bold text-amber-900">0</div>
+            <div class="text-[11px] font-medium text-amber-700">მიღებული შენიშვნა</div>
+          </div>
+        </div>
+
+        <!-- Optional Email Webhook Setup (Formspree) -->
+        <details class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs">
+          <summary class="font-semibold text-slate-700 cursor-pointer select-none">
+            ✉ ელფოსტაზე მიღების პარამეტრი (არასავალდებულო)
+          </summary>
+          <div class="mt-2.5 space-y-2 text-slate-600">
+            <p class="text-[11px] leading-relaxed">
+              თუ გსურთ, რომ სხვადასხვა მოწყობილობიდან გაგზავნილი უკუკავშირი პირდაპირ თქვენს ელფოსტაზე მოვიდეს, ჩასვით უფასო <a href="https://formspree.io" target="_blank" rel="noopener noreferrer" class="text-indigo-600 underline font-semibold">Formspree.io</a> ბმული:
+            </p>
+            <div class="flex gap-1.5">
+              <input id="fbWebhookInput" type="url" placeholder="https://formspree.io/f/xxxxxxx" class="flex-1 px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <button type="button" onclick="saveFeedbackWebhook()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold rounded-lg">
+                შენახვა
+              </button>
+            </div>
+          </div>
+        </details>
+
+        <!-- Inbox List -->
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-700">შემოსული უკუკავშირები:</span>
+          <button type="button" onclick="exportFeedbackReport()" class="text-xs font-semibold text-indigo-600 hover:underline">
+            ↓ რეპორტის გადმოწერა
+          </button>
+        </div>
+
+        <div id="feedbackInboxList" class="space-y-2.5 max-h-60 overflow-y-auto pr-1"></div>
+      </div>
+    </div>
+  </div>
+
   <script>
     // =========================================================================
     // 1. STORAGE KEYS & SAMPLE GERMAN TEXTS
@@ -607,7 +730,11 @@
       ACTIVE_TEXT: 'lte_active_text_v1',
       SAVED_WORDS: 'lte_saved_words_v1',
       AI_CACHE: 'lte_ai_cache_v1',
-      GEMINI_KEY: 'lte_gemini_key_v1'
+      GEMINI_KEY: 'lte_gemini_key_v1',
+      DEVICE_UID: 'lte_device_uid_v1',
+      ANALYTICS: 'lte_analytics_v1',
+      FEEDBACKS: 'lte_feedbacks_v1',
+      FB_WEBHOOK: 'lte_fb_webhook_v1'
     };
 
     const BUILTIN_LEXICON = {
@@ -849,7 +976,10 @@ Bei süchtigen Jugendlichen nutzt die Aufklärungsarbeit nichts mehr. Eine mögl
       drawerFilter: 'all',
       flashcards: [],
       fcIdx: 0,
-      fcFlipped: false
+      fcFlipped: false,
+      analytics: { uniqueUsers: 1, totalVisits: 1, knownDevices: [] },
+      feedbacks: [],
+      fbWebhook: ''
     };
 
     function normalizeKey(str) {
@@ -903,6 +1033,7 @@ Bei süchtigen Jugendlichen nutzt die Aufklärungsarbeit nichts mehr. Eine mögl
         console.warn('localStorage load warning:', e);
       }
 
+      initAnalyticsAndFeedback();
       syncAiKeyUI();
       renderTextDropdown();
       renderReadingCanvas();
@@ -1135,36 +1266,41 @@ Bei süchtigen Jugendlichen nutzt die Aufklärungsarbeit nichts mehr. Eine mögl
         };
       }
 
-      // Heuristic Rektion & Separable Prefix Detection
+      // Clean heuristic fallback (NEVER split capitalized nouns as separable verbs)
+      const isCapitalized = /^[A-ZÄÖÜ]/.test(word);
+      const wordPosInSentence = sentence.indexOf(word);
       let detectedRektion = '';
       let companionSurface = [];
       let baseForm = word;
       let article = '';
-      let partOfSpeech = 'სიტყვა';
+      let partOfSpeech = isCapitalized && wordPosInSentence > 0 ? 'არსებითი სახელი' : 'სიტყვა';
       let grammarNote = '';
 
-      if (/^[A-ZÄÖÜ]/.test(word) && sentence.indexOf(word) > 0) {
-        partOfSpeech = 'არსებითი სახელი';
-        if (/(ung|heit|keit|schaft|tät|ion)$/.test(norm)) article = 'die';
-        else if (/(chen|lein|ment|tum)$/.test(norm)) article = 'das';
-        else if (/(er|ling|ismus)$/.test(norm)) article = 'der';
-      }
-
-      for (const rule of VERB_REKTION_RULES) {
-        if (norm.includes(rule.stem)) {
-          detectedRektion = rule.formula;
-          if (rule.prep) companionSurface.push(rule.prep);
-          partOfSpeech = 'ზმნა მართვით';
-          break;
+      if (isCapitalized) {
+        if (/(ung|heit|keit|schaft|tät|ion|ik|ur)$/.test(norm)) article = 'die';
+        else if (/(chen|lein|ment|tum|dorf|haus|buch|kind|jahr|leben)$/.test(norm)) article = 'das';
+        else if (/(er|ling|ismus|ich|ig)$/.test(norm)) article = 'der';
+      } else {
+        for (const rule of VERB_REKTION_RULES) {
+          if (norm.includes(rule.stem)) {
+            detectedRektion = rule.formula;
+            if (rule.prep) companionSurface.push(rule.prep);
+            partOfSpeech = 'ზმნა მართვით';
+            break;
+          }
         }
-      }
 
-      for (const pref of SEPARABLE_PREFIXES) {
-        if (norm.startsWith(pref) && norm.length > pref.length + 3) {
-          baseForm = `${pref}·${norm.slice(pref.length)}`;
-          partOfSpeech = 'თავსართმოცილებადი ზმნა';
-          grammarNote = `თავსართმოცილებადი ზმნა („${pref}-“). მთავარ წინადადებაში აწმყო და წარსულ თხრობით დროში თავსართი წინადადების ბოლოში გადადის.`;
-          break;
+        // Only check separable prefixes on lowercase verbs that are not common prepositions/adverbs
+        const nonVerbs = new Set(['aber', 'alle', 'alles', 'also', 'auch', 'auf', 'aus', 'bei', 'beide', 'beim', 'bis', 'durch', 'ein', 'eine', 'einen', 'einem', 'einer', 'eines', 'für', 'gegen', 'her', 'hin', 'hinter', 'ihr', 'ihre', 'ihrem', 'ihren', 'ihrer', 'mit', 'nach', 'nicht', 'nichts', 'noch', 'nun', 'nur', 'oder', 'ohne', 'rein', 'raus', 'schon', 'sehr', 'sein', 'seine', 'seinem', 'seinen', 'seiner', 'sich', 'über', 'um', 'und', 'unter', 'vom', 'von', 'vor', 'wann', 'warum', 'was', 'weg', 'weil', 'weiter', 'wenn', 'wer', 'wie', 'wir', 'wird', 'wo', 'zu', 'zum', 'zur', 'zurück', 'zusammen']);
+        if (!nonVerbs.has(norm)) {
+          for (const pref of SEPARABLE_PREFIXES) {
+            if (norm.startsWith(pref) && norm.length > pref.length + 3 && /(en|t|te|ten|st)$/.test(norm)) {
+              baseForm = `${pref}·${norm.slice(pref.length)}`;
+              partOfSpeech = 'თავსართმოცილებადი ზმნა';
+              grammarNote = `თავსართმოცილებადი ზმნა („${pref}-“). მთავარ წინადადებაში აწმყო და წარსულ თხრობით დროში თავსართი წინადადების ბოლოში გადადის.`;
+              break;
+            }
+          }
         }
       }
 
@@ -1193,43 +1329,98 @@ Bei süchtigen Jugendlichen nutzt die Aufklärungsarbeit nichts mehr. Eine mögl
       return '';
     }
 
+    // Free Wiktionary / Linguakit fallback for accurate German noun genders when AI key is not set
+    async function fetchWiktionaryGrammarFallback(word) {
+      try {
+        const res = await fetch(`https://de.wiktionary.org/api/rest_v1/page/definition/${encodeURIComponent(word)}`);
+        if (!res.ok) return null;
+        const data = await res.json();
+        const deEntries = data?.de || [];
+        for (const entry of deEntries) {
+          const pos = (entry.partOfSpeech || '').toLowerCase();
+          if (pos.includes('substantiv')) {
+            const rawDef = JSON.stringify(entry);
+            let art = '';
+            if (/Maskulinum|der\s+/i.test(rawDef)) art = 'der';
+            else if (/Femininum|die\s+/i.test(rawDef)) art = 'die';
+            else if (/Neutrum|das\s+/i.test(rawDef)) art = 'das';
+            return {
+              article: art,
+              partOfSpeech: 'არსებითი სახელი',
+              baseForm: art ? `${art} ${word}` : word
+            };
+          }
+          if (pos.includes('verb')) {
+            return { article: '', partOfSpeech: 'ზმნა', baseForm: word };
+          }
+          if (pos.includes('adjektiv')) {
+            return { article: '', partOfSpeech: 'ზედსართავი სახელი', baseForm: word };
+          }
+        }
+      } catch (e) {}
+      return null;
+    }
+
     async function fetchGeminiAnalysis(word, sentence) {
       if (!state.geminiKey) return null;
 
-      const prompt = `Analyze the German word "${word}" in the exact context of this sentence: "${sentence}".
-Respond ONLY with valid JSON (no markdown) with these exact keys:
+      const prompt = `You are an expert German-Georgian language teacher. Analyze the exact German word "${word}" as used in this sentence: "${sentence}".
+CRITICAL RULES:
+1. If "${word}" is a German noun (e.g., Anzeige, Heimatdorf, Mädchen), identify its exact singular nominative article ("der", "die", or "das"), plural ending, and set partOfSpeech to "არსებითი სახელი". NEVER treat a noun as a separable verb!
+2. If "${word}" is a verb (or separated prefix), give its dictionary infinitive (with "·" for separable verbs, e.g., "aus·sprechen"), tense/mood, and exact Rektion (e.g., "warten auf + Akkusativ").
+3. Provide an accurate, natural Georgian translation for both the word and the entire sentence.
+
+Respond ONLY with valid JSON with these exact keys:
 {
-  "baseForm": "dictionary base form (e.g. der Erfolg (Pl. -e) or sich aus·sprechen or warten)",
+  "baseForm": "dictionary base form with article if noun (e.g. das Heimatdorf (Pl. -dörfer) or die Anzeige (Pl. -n) or sich aus·sprechen)",
   "article": "der | die | das | empty string",
-  "partOfSpeech": "Georgian POS label",
+  "partOfSpeech": "Georgian POS label (e.g. არსებითი სახელი, ზმნა, ზედსართავი სახელი, წინდებული)",
   "rektion": "e.g. warten auf + Akkusativ or empty string",
-  "georgianMeaning": "accurate contextual Georgian translation of this word/verb phrase",
+  "georgianMeaning": "accurate contextual Georgian translation of this word",
   "sentenceTranslation": "natural, complete Georgian translation of the entire German sentence",
-  "grammarNote": "concise 2-sentence explanation in Georgian covering case, separable prefix, tense, or Rektion in this sentence",
+  "grammarNote": "clear 2-3 sentence grammatical explanation in Georgian (gender, case in this sentence, plural, or verb Rektion)",
   "companionSurface": ["array of exact companion surface words in this sentence such as separated prefix or governed preposition, or empty"]
 }`;
 
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(state.geminiKey)}`;
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.15,
-            responseMimeType: 'application/json'
-          }
-        })
-      });
+      const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+      let lastErr = null;
 
-      if (!response.ok) {
-        throw new Error(`Gemini API HTTP ${response.status}`);
+      for (const model of models) {
+        try {
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+          const response = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': state.geminiKey
+            },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: {
+                temperature: 0.1,
+                responseMimeType: 'application/json'
+              }
+            })
+          });
+
+          if (!response.ok) {
+            const errBody = await response.text();
+            throw new Error(`HTTP ${response.status}: ${errBody.slice(0, 120)}`);
+          }
+
+          const payload = await response.json();
+          const rawText = payload?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim();
+          const parsed = JSON.parse(cleaned);
+          if (parsed && parsed.georgianMeaning) {
+            return parsed;
+          }
+        } catch (err) {
+          lastErr = err;
+        }
       }
 
-      const payload = await response.json();
-      const rawText = payload?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim();
-      return JSON.parse(cleaned);
+      throw lastErr || new Error('Gemini API request failed');
     }
 
     // =========================================================================
@@ -1351,19 +1542,30 @@ Respond ONLY with valid JSON (no markdown) with these exact keys:
               analysis = await fetchGeminiAnalysis(word, sentence);
             }
           } catch (err) {
-            console.warn('Gemini fallback triggered:', err);
+            console.warn('Gemini error:', err);
+            if (forceRefresh) {
+              showToast('AI კავშირის ხარვეზი: ' + (err.message || 'შეამოწმეთ API გასაღები'));
+            }
           }
 
           if (!analysis) {
-            const [wordKa, sentKa] = await Promise.all([
+            const [wordKa, sentKa, wikiData] = await Promise.all([
               localData.georgianMeaning ? Promise.resolve(localData.georgianMeaning) : fetchGoogleTranslateFallback(word),
-              localData.sentenceTranslation ? Promise.resolve(localData.sentenceTranslation) : fetchGoogleTranslateFallback(sentence)
+              localData.sentenceTranslation ? Promise.resolve(localData.sentenceTranslation) : fetchGoogleTranslateFallback(sentence),
+              fetchWiktionaryGrammarFallback(word)
             ]);
+            const resolvedArticle = (wikiData && wikiData.article) || localData.article || '';
+            const resolvedPos = (wikiData && wikiData.partOfSpeech) || localData.partOfSpeech || '';
+            const resolvedBase = (wikiData && wikiData.baseForm) || (resolvedArticle ? `${resolvedArticle} ${word}` : localData.baseForm || word);
+
             analysis = {
               ...localData,
+              baseForm: resolvedBase,
+              article: resolvedArticle,
+              partOfSpeech: resolvedPos,
               georgianMeaning: wordKa || localData.georgianMeaning || word,
               sentenceTranslation: sentKa || localData.sentenceTranslation || 'წინადადების თარგმანი ვერ ჩაიტვირთა.',
-              grammarNote: localData.grammarNote || `საწყისი ფორმა: ${localData.baseForm || word}`
+              grammarNote: localData.grammarNote || `საწყისი ფორმა: ${resolvedBase}`
             };
           }
 
@@ -1849,6 +2051,347 @@ Respond ONLY with valid JSON (no markdown) with these exact keys:
     function escapeAttr(str) {
       return String(str || '').replace(/'/g, "\\'");
     }
+
+    // =========================================================================
+    // 11. NEW USER COUNTER & PROFANITY-FILTERED FEEDBACK SYSTEM
+    // =========================================================================
+    // Comprehensive Georgian, German, and English profanity / abuse patterns
+    const PROFANITY_PATTERNS = [
+      // Georgian profanity & slurs (root stems to catch inflections)
+      /ყლე/i, /მუტელ/i, /პროჭ/i, /ბოზ/i, /დედამოტყ/i, /მოტყნ/i, /ტყნა/i,
+      /შევეცი/i, /შეგეცი/i, /ჩემი\s*ყლე/i, /ნაბოზ/i, /ნაბიჭვ/i, /განდონ/i,
+      /პიდარას/i, /ყლიფონ/i, /ჩმო/i, /სირ[ოიეა]/i, /დედაშენ/i, /მამაშენ/i,
+      // German profanity & slurs
+      /\bfick(en|t| dich)?\b/i, /\bschei(ß|ss)(e|dreck|kerl)?\b/i, /\barschloch\b/i,
+      /\bhurensohn\b/i, /\bwichser\b/i, /\bmiststück\b/i, /\bschlampe\b/i,
+      /\bvollidiot\b/i, /\bmissgeburt\b/i, /\bnazi\b/i, /\bhitler\b/i,
+      // English profanity & slurs
+      /\bf+u+c+k+/i, /\bs+h+i+t+/i, /\bb+i+t+c+h+/i, /\ba+s+s+h+o+l+e+/i,
+      /\bc+u+n+t+/i, /\bd+i+c+k+/i, /\bp+u+s+s+y+/i, /\bw+h+o+r+e+/i,
+      /\bs+l+u+t+/i, /\bf+a+g+g*o+t+/i, /\bn+i+g+g+/i, /\bretard/i
+    ];
+
+    function initAnalyticsAndFeedback() {
+      try {
+        let deviceUid = localStorage.getItem(KEYS.DEVICE_UID);
+        if (!deviceUid) {
+          deviceUid = 'usr-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+          localStorage.setItem(KEYS.DEVICE_UID, deviceUid);
+        }
+
+        const storedAnalytics = JSON.parse(localStorage.getItem(KEYS.ANALYTICS) || 'null');
+        if (storedAnalytics && typeof storedAnalytics === 'object') {
+          state.analytics = {
+            uniqueUsers: Number(storedAnalytics.uniqueUsers) || 0,
+            totalVisits: Number(storedAnalytics.totalVisits) || 0,
+            knownDevices: Array.isArray(storedAnalytics.knownDevices) ? storedAnalytics.knownDevices : []
+          };
+        }
+
+        if (!state.analytics.knownDevices.includes(deviceUid)) {
+          state.analytics.knownDevices.push(deviceUid);
+          state.analytics.uniqueUsers += 1;
+        }
+        state.analytics.totalVisits += 1;
+        localStorage.setItem(KEYS.ANALYTICS, JSON.stringify(state.analytics));
+
+        const storedFeedbacks = JSON.parse(localStorage.getItem(KEYS.FEEDBACKS) || 'null');
+        if (Array.isArray(storedFeedbacks)) {
+          state.feedbacks = storedFeedbacks;
+        }
+
+        const storedWebhook = localStorage.getItem(KEYS.FB_WEBHOOK);
+        if (storedWebhook) {
+          state.fbWebhook = storedWebhook.trim();
+        }
+      } catch (e) {
+        console.warn('Analytics init warning:', e);
+      }
+
+      // Optional global counter sync via CountAPI-compatible lightweight ping (non-blocking)
+      syncGlobalNewUserCounter();
+      renderAnalyticsCounters();
+    }
+
+    async function syncGlobalNewUserCounter() {
+      try {
+        const countedFlag = localStorage.getItem('lte_global_counted_v1');
+        const endpoint = countedFlag
+          ? 'https://api.counterapi.dev/v1/liestexteeinfach-ge/unique-users'
+          : 'https://api.counterapi.dev/v1/liestexteeinfach-ge/unique-users/up';
+        const res = await fetch(endpoint);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && typeof data.count === 'number' && data.count >= 1) {
+          if (!countedFlag) {
+            localStorage.setItem('lte_global_counted_v1', '1');
+          }
+          state.analytics.uniqueUsers = Math.max(state.analytics.uniqueUsers, data.count);
+          renderAnalyticsCounters();
+        }
+      } catch (e) {
+        // Offline / blocked fallback uses local device counter silently
+      }
+    }
+
+    function renderAnalyticsCounters() {
+      const uEl = document.getElementById('uniqueUsersCountLabel');
+      const sUsers = document.getElementById('statUniqueUsers');
+      const sVisits = document.getElementById('statTotalVisits');
+      const sFb = document.getElementById('statFeedbackTotal');
+      const badge = document.getElementById('feedbackCountBadge');
+
+      if (uEl) uEl.textContent = String(state.analytics.uniqueUsers);
+      if (sUsers) sUsers.textContent = String(state.analytics.uniqueUsers);
+      if (sVisits) sVisits.textContent = String(state.analytics.totalVisits);
+      if (sFb) sFb.textContent = String(state.feedbacks.length);
+      if (badge) badge.textContent = String(state.feedbacks.length);
+    }
+
+    function checkTextModeration(text) {
+      const trimmed = String(text || '').trim();
+      if (trimmed.length < 4) {
+        return { ok: false, reason: 'გთხოვთ, ჩაწეროთ მინიმუმ 4 სიმბოლო.' };
+      }
+
+      if (/(.)\1{6,}/.test(trimmed)) {
+        return { ok: false, reason: 'გთხოვთ, შეიყვანოთ შინაარსიანი ტექსტი.' };
+      }
+
+      const urlCount = (trimmed.match(/https?:\/\/|www\./gi) || []).length;
+      if (urlCount > 1) {
+        return { ok: false, reason: 'უსაფრთხოების მიზნით ბმულების გაგზავნა შეზღუდულია.' };
+      }
+
+      for (const pattern of PROFANITY_PATTERNS) {
+        if (pattern.test(trimmed)) {
+          return {
+            ok: false,
+            reason: 'შეტყობინება შეიცავს უცენზურო ან შეურაცხმყოფელ ლექსიკას. გთხოვთ, გამოიყენოთ კორექტული ფორმა.'
+          };
+        }
+      }
+
+      return { ok: true };
+    }
+
+    function openFeedbackModal() {
+      const errBox = document.getElementById('fbModerationError');
+      if (errBox) errBox.classList.add('hidden');
+      const whInput = document.getElementById('fbWebhookInput');
+      if (whInput) whInput.value = state.fbWebhook || '';
+      switchFeedbackTab('form');
+      renderAnalyticsCounters();
+      renderFeedbackInbox();
+      document.getElementById('feedbackModal').classList.remove('hidden');
+    }
+
+    function closeFeedbackModal() {
+      document.getElementById('feedbackModal').classList.add('hidden');
+    }
+
+    function switchFeedbackTab(tab) {
+      const isForm = tab === 'form';
+      document.getElementById('feedbackFormView').classList.toggle('hidden', !isForm);
+      document.getElementById('feedbackAdminView').classList.toggle('hidden', isForm);
+
+      const formBtn = document.getElementById('fbTabFormBtn');
+      const adminBtn = document.getElementById('fbTabAdminBtn');
+
+      if (isForm) {
+        formBtn.className = 'flex-1 py-1.5 rounded-lg bg-white text-slate-900 shadow-2xs transition-all';
+        adminBtn.className = 'flex-1 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition-all';
+      } else {
+        adminBtn.className = 'flex-1 py-1.5 rounded-lg bg-white text-slate-900 shadow-2xs transition-all';
+        formBtn.className = 'flex-1 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition-all';
+        renderAnalyticsCounters();
+        renderFeedbackInbox();
+      }
+    }
+
+    function updateFbCharCount() {
+      const textarea = document.getElementById('fbMessageText');
+      const counter = document.getElementById('fbCharCounter');
+      if (textarea && counter) {
+        counter.textContent = `${textarea.value.length} / 500`;
+      }
+    }
+
+    function saveFeedbackWebhook() {
+      const input = document.getElementById('fbWebhookInput');
+      const val = (input ? input.value : '').trim();
+      state.fbWebhook = val;
+      try {
+        if (val) localStorage.setItem(KEYS.FB_WEBHOOK, val);
+        else localStorage.removeItem(KEYS.FB_WEBHOOK);
+      } catch (e) {}
+      showToast(val ? 'ელფოსტის ბმული შენახულია' : 'ელფოსტის ბმული წაიშალა');
+    }
+
+    async function submitUserFeedback(event) {
+      event.preventDefault();
+      const errBox = document.getElementById('fbModerationError');
+      errBox.classList.add('hidden');
+
+      const category = document.getElementById('fbCategory').value;
+      const author = (document.getElementById('fbAuthorName').value || '').trim() || 'ანონიმური მომხმარებელი';
+      const message = (document.getElementById('fbMessageText').value || '').trim();
+
+      const authorCheck = checkTextModeration(author.length >= 4 ? author : 'სტუდენტი');
+      if (!authorCheck.ok) {
+        errBox.textContent = authorCheck.reason;
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      const msgCheck = checkTextModeration(message);
+      if (!msgCheck.ok) {
+        errBox.textContent = msgCheck.reason;
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      const lastSubmit = Number(localStorage.getItem('lte_last_fb_ts') || '0');
+      if (Date.now() - lastSubmit < 30000) {
+        errBox.textContent = 'გთხოვთ, მოიცადოთ 30 წამი შემდეგი შეტყობინების გაგზავნამდე.';
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      const entry = {
+        id: 'fb-' + Date.now(),
+        category,
+        author,
+        message,
+        activeText: getActiveText()?.title || 'Text N5',
+        createdAt: new Date().toLocaleString('ka-GE')
+      };
+
+      state.feedbacks.unshift(entry);
+      try {
+        localStorage.setItem(KEYS.FEEDBACKS, JSON.stringify(state.feedbacks));
+        localStorage.setItem('lte_last_fb_ts', String(Date.now()));
+      } catch (e) {}
+
+      if (state.fbWebhook) {
+        try {
+          fetch(state.fbWebhook, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({
+              subject: `[LiesTexteEinfach.ge] ${category} — ${author}`,
+              author,
+              category,
+              message,
+              activeText: entry.activeText,
+              date: entry.createdAt
+            })
+          }).catch(() => {});
+        } catch (e) {}
+      }
+
+      document.getElementById('fbMessageText').value = '';
+      updateFbCharCount();
+      renderAnalyticsCounters();
+      closeFeedbackModal();
+      showToast('მადლობა! თქვენი შენიშვნა მიღებულია');
+    }
+
+    function deleteFeedbackItem(fbId) {
+      state.feedbacks = state.feedbacks.filter(item => item.id !== fbId);
+      try {
+        localStorage.setItem(KEYS.FEEDBACKS, JSON.stringify(state.feedbacks));
+      } catch (e) {}
+      renderAnalyticsCounters();
+      renderFeedbackInbox();
+    }
+
+    function renderFeedbackInbox() {
+      const container = document.getElementById('feedbackInboxList');
+      if (!container) return;
+
+      if (state.feedbacks.length === 0) {
+        container.innerHTML = `<div class="text-center py-8 text-xs text-slate-400 bg-slate-50 rounded-xl border border-slate-100">ჯერჯერობით შენიშვნები არ შემოსულა.</div>`;
+        return;
+      }
+
+      const catLabels = {
+        idea: '💡 იდეა',
+        bug: '🛠 ხარვეზი',
+        translation: '📖 თარგმანი',
+        review: '⭐ შეფასება'
+      };
+
+      container.innerHTML = state.feedbacks.map(item => `
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/90 space-y-1">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-100 text-indigo-800">${catLabels[item.category] || '💬 შენიშვნა'}</span>
+              <span class="text-xs font-bold text-slate-800">${escapeHtml(item.author)}</span>
+              <span class="text-[10px] text-slate-400">• ${escapeHtml(item.createdAt)}</span>
+            </div>
+            <button type="button" onclick="deleteFeedbackItem('${escapeAttr(item.id)}')" class="text-slate-400 hover:text-rose-600 text-xs px-1" title="წაშლა">&times;</button>
+          </div>
+          <p class="text-xs text-slate-700 leading-relaxed whitespace-pre-line">${escapeHtml(item.message)}</p>
+        </div>
+      `).join('');
+    }
+
+    function exportFeedbackReport() {
+      if (state.feedbacks.length === 0) {
+        showToast('გადმოსაწერი შენიშვნები ჯერ არ არის');
+        return;
+      }
+
+      const lines = [
+        `LiesTexteEinfach.ge — მომხმარებელთა სტატისტიკა და უკუკავშირი`,
+        `თარიღი: ${new Date().toLocaleString('ka-GE')}`,
+        `ახალი უნიკალური მომხმარებელი: ${state.analytics.uniqueUsers}`,
+        `საერთო ვიზიტები: ${state.analytics.totalVisits}`,
+        `სულ შენიშვნა: ${state.feedbacks.length}`,
+        `------------------------------------------------------------`,
+        ...state.feedbacks.map((f, i) => `${i + 1}. [${f.category.toUpperCase()}] ${f.author} (${f.createdAt}) [ტექსტი: ${f.activeText}]\n   ${f.message}\n`)
+      ];
+
+      const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/plain;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `LiesTexteEinfach_Feedback_${new Date().toISOString().slice(0, 10)}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('რეპორტი გადმოიწერა');
+    }
+
+    // =========================================================================
+    // 12. GLOBAL EVENT LISTENERS & BOOTSTRAP
+    // =========================================================================
+    document.addEventListener('click', (e) => {
+      const popover = document.getElementById('wordPopover');
+      if (!popover || popover.classList.contains('popover-hidden')) return;
+      if (!popover.contains(e.target) && !e.target.closest('.word-token')) {
+        closePopover();
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closePopover();
+        closeNewTextModal();
+        closeApiModal();
+        closeVocabDrawer();
+        closeFlashcardsModal();
+        closeFeedbackModal();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      if (state.activeSelection && state.activeSelection.element) {
+        positionPopoverNearElement(state.activeSelection.element);
+      }
+    });
 
     window.addEventListener('DOMContentLoaded', init);
   </script>

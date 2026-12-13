@@ -368,12 +368,12 @@
         <ol class="bg-indigo-50/70 border border-indigo-100 rounded-xl p-3.5 text-slate-800 space-y-1 text-xs">
           <li><strong>1.</strong> გახსენით <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="font-bold text-indigo-600 underline">Google AI Studio (aistudio.google.com/apikey)</a></li>
           <li><strong>2.</strong> დააჭირეთ <strong>Create API key</strong> და დააკოპირეთ გასაღები</li>
-          <li><strong>3.</strong> ჩასვით გასაღები ქვემოთ — ის შეინახება მხოლოდ თქვენს ბრაუზერში</li>
+          <li><strong>3.</strong> ჩასვით გასაღები ქვემოთ (შეგიძლიათ ჩასვათ <strong>რამდენიმე გასაღები</strong> მძიმით ან ახალ ხაზზე — ლიმიტისას ავტომატურად გადაირთვება!)</li>
         </ol>
 
         <div>
-          <label for="geminiApiKeyInput" class="block text-xs font-semibold text-slate-700 mb-1">Gemini API გასაღები</label>
-          <input id="geminiApiKeyInput" type="password" placeholder="ჩასვით API გასაღები..." class="w-full px-3.5 py-2.5 text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white" />
+          <label for="geminiApiKeyInput" class="block text-xs font-semibold text-slate-700 mb-1">Gemini API გასაღები (ან რამდენიმე გასაღები)</label>
+          <textarea id="geminiApiKeyInput" rows="2" placeholder="ჩასვით API გასაღები (ან რამდენიმე გასაღები მძიმით გამოყოფილი)..." class="w-full px-3.5 py-2 text-xs sm:text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"></textarea>
         </div>
       </div>
 
@@ -1276,18 +1276,82 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
     }
 
     let activeFetchController = null;
+    let activeKeyRoundRobin = 0;
+
+    function getConfiguredGeminiKeys() {
+      return (state.geminiKey || '')
+        .split(/[\s,;]+/)
+        .map(k => k.trim())
+        .filter(k => k.length > 15);
+    }
+
+    function cleanSentenceKey(s) {
+      return String(s || '').replace(/\s+/g, ' ').trim();
+    }
+
+    function lookupLocalCache(word, sentence) {
+      const normW = normalizeGerman(word);
+      const cleanS = cleanSentenceKey(sentence);
+      const exactKey = `${normW}::${cleanS}`;
+      if (state.aiCache[exactKey]) return state.aiCache[exactKey];
+
+      // Also check paragraph-level word fallback key so slight punctuation differences never waste an API call
+      const paraFallbackKey = `${normW}::__para__`;
+      if (state.aiCache[paraFallbackKey]) {
+        const hit = state.aiCache[paraFallbackKey];
+        const sentTrans = state.aiCache[`__sent__::${cleanS}`] || hit.sentenceTranslation || '';
+        return { ...hit, sentenceTranslation: sentTrans };
+      }
+      return null;
+    }
+
+    async function fetchFreeFallbackTranslation(word, sentence, isPhrase = false) {
+      const cleanWord = isPhrase ? word : word.replace(/·/g, '');
+      const cleanSent = cleanSentenceKey(sentence);
+      const translateText = async (txt) => {
+        const u = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=de&tl=ka&dt=t&q=${encodeURIComponent(txt)}`;
+        const r = await fetch(u);
+        if (!r.ok) return '';
+        const d = await r.json();
+        if (!Array.isArray(d?.[0])) return '';
+        return d[0].map(part => part?.[0] || '').join('').trim();
+      };
+
+      const [wordKa, sentKa] = await Promise.all([
+        translateText(cleanWord),
+        cleanSent && cleanSent !== cleanWord ? translateText(cleanSent) : Promise.resolve('')
+      ]);
+
+      if (!wordKa) return null;
+
+      return {
+        word,
+        baseForm: word,
+        article: '',
+        partOfSpeech: isPhrase ? 'მონიშნული ფრაზა' : 'თარგმანი',
+        rektion: '',
+        georgianMeaning: wordKa,
+        sentenceTranslation: sentKa || wordKa,
+        grammarNote: 'სწრაფი სარეზერვო თარგმანი (Gemini-ის უფასო დღიური/წუთობრივი ლიმიტის ამოწურვის გამო).',
+        companionSurface: [],
+        source: 'free-translate'
+      };
+    }
 
     async function callGeminiWithFallbackModels(prompt, signal) {
-      const apiKey = (state.geminiKey || '').trim();
+      const keys = getConfiguredGeminiKeys();
+      if (keys.length === 0) throw new Error('No API key');
+
       const models = ['gemini-3-flash-preview', 'gemini-2.5-flash'];
       let lastError = null;
 
-      for (let mIdx = 0; mIdx < models.length; mIdx++) {
-        const model = models[mIdx];
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-        const delays = [1000, 2500];
+      for (let kOffset = 0; kOffset < keys.length; kOffset++) {
+        const apiKey = keys[(activeKeyRoundRobin + kOffset) % keys.length];
 
-        for (let attempt = 0; attempt <= delays.length; attempt++) {
+        for (let mIdx = 0; mIdx < models.length; mIdx++) {
+          const model = models[mIdx];
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
           try {
             const genConfig = {
               temperature: 0.2,
@@ -1308,6 +1372,7 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
             });
 
             if (res.ok) {
+              activeKeyRoundRobin = (activeKeyRoundRobin + kOffset + 1) % keys.length;
               const data = await res.json();
               const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
               return JSON.parse(rawText);
@@ -1321,42 +1386,34 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
             lastError = new Error(errDetail);
             lastError.status = res.status;
 
-            if (res.status === 404 || res.status === 429) {
-              break;
-            }
-            if (res.status >= 500 && attempt < delays.length) {
-              await new Promise(r => setTimeout(r, delays[attempt]));
+            // If quota/rate-limit or invalid key, immediately try next model or next API key
+            if (res.status === 429 || res.status === 404 || res.status === 400 || res.status === 403) {
               continue;
             }
-            throw lastError;
           } catch (err) {
             if (err.name === 'AbortError') throw err;
             lastError = err;
-            if (err.status === 404 || err.status === 429) break;
-            if (attempt < delays.length && (!err.status || err.status >= 500)) {
-              await new Promise(r => setTimeout(r, delays[attempt]));
-              continue;
-            }
-            throw lastError;
           }
         }
       }
-      throw lastError || new Error('Gemini API error');
+      throw lastError || new Error('Gemini API limit');
     }
 
     async function fetchGeminiAnalysis(word, sentence, isPhrase = false, paragraphText = '') {
-      const apiKey = (state.geminiKey || '').trim();
-      const cacheKey = `${normalizeGerman(word)}::${sentence.trim()}`;
+      const keys = getConfiguredGeminiKeys();
+      const cleanSent = cleanSentenceKey(sentence);
+      const cacheKey = `${normalizeGerman(word)}::${cleanSent}`;
 
       // 1. Check local browser cache first (0 API calls)
-      if (state.aiCache[cacheKey]) {
-        return state.aiCache[cacheKey];
+      const localCached = lookupLocalCache(word, cleanSent);
+      if (localCached) {
+        return localCached;
       }
 
       // 2. Check Shared Community Cache in Firestore (0 API calls if any user translated it before!)
       if (typeof window.lookupSharedLexicon === 'function') {
         try {
-          const sharedHit = await window.lookupSharedLexicon(word, sentence, isPhrase);
+          const sharedHit = await window.lookupSharedLexicon(word, cleanSent, isPhrase);
           if (sharedHit) {
             state.aiCache[cacheKey] = sharedHit;
             saveState();
@@ -1365,18 +1422,20 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
         } catch (_) {}
       }
 
-      if (!apiKey) return null;
-
       if (activeFetchController) {
         try { activeFetchController.abort(); } catch (_) {}
       }
       activeFetchController = new AbortController();
       const signal = activeFetchController.signal;
 
-      const trimmedParagraph = (paragraphText || sentence).trim().slice(0, 1400);
+      if (keys.length === 0) {
+        return await fetchFreeFallbackTranslation(word, cleanSent, isPhrase);
+      }
+
+      const trimmedParagraph = cleanSentenceKey(paragraphText || cleanSent).slice(0, 1400);
 
       const prompt = isPhrase
-        ? `Analyze the German phrase "${word}" in: "${sentence}".
+        ? `Analyze the German phrase "${word}" in: "${cleanSent}".
 Return ONLY valid JSON (explanations in Georgian):
 {
   "baseForm": "dictionary base form of phrase",
@@ -1390,7 +1449,7 @@ Return ONLY valid JSON (explanations in Georgian):
 }`
         : `Analyze "${word}" in this German sentence AND pre-translate all sentences and content words across the whole paragraph in ONE response so subsequent clicks need 0 API calls.
 Target word: "${word}"
-Target sentence: "${sentence}"
+Target sentence: "${cleanSent}"
 Paragraph context: "${trimmedParagraph}"
 Return ONLY valid JSON (all explanations in natural Georgian):
 {
@@ -1410,7 +1469,20 @@ Return ONLY valid JSON (all explanations in natural Georgian):
   ]
 }`;
 
-      const parsed = await callGeminiWithFallbackModels(prompt, signal);
+      let parsed;
+      try {
+        parsed = await callGeminiWithFallbackModels(prompt, signal);
+      } catch (err) {
+        if (err.name === 'AbortError') throw err;
+        // Seamless automatic fallback to unlimited free translation when Gemini quota is exhausted
+        const freeHit = await fetchFreeFallbackTranslation(word, cleanSent, isPhrase);
+        if (freeHit) {
+          state.aiCache[cacheKey] = freeHit;
+          saveState();
+          return freeHit;
+        }
+        throw err;
+      }
 
       const result = {
         word,
@@ -1426,17 +1498,24 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       };
 
       const putCache = (k, val) => {
-        const keys = Object.keys(state.aiCache);
-        if (keys.length >= 1200) delete state.aiCache[keys[0]];
+        const cacheKeys = Object.keys(state.aiCache);
+        if (cacheKeys.length >= 1600) delete state.aiCache[cacheKeys[0]];
         state.aiCache[k] = val;
       };
 
       putCache(cacheKey, result);
+      if (result.sentenceTranslation) {
+        putCache(`__sent__::${cleanSent}`, result.sentenceTranslation);
+      }
 
-      const sentMap = {};
+      const sentMap = { [cleanSent]: result.sentenceTranslation };
       if (Array.isArray(parsed.sentences)) {
         parsed.sentences.forEach(s => {
-          if (s && s.de && s.ka) sentMap[s.de.trim()] = s.ka.trim();
+          if (s && s.de && s.ka) {
+            const cDe = cleanSentenceKey(s.de);
+            sentMap[cDe] = s.ka.trim();
+            putCache(`__sent__::${cDe}`, s.ka.trim());
+          }
         });
       }
 
@@ -1445,31 +1524,31 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       if (!isPhrase && Array.isArray(parsed.paragraphWords)) {
         parsed.paragraphWords.forEach(pw => {
           if (!pw || !pw.surface || !pw.georgianMeaning) return;
-          const hostSentence = (pw.sentence || sentence).trim();
-          const pwKey = `${normalizeGerman(pw.surface)}::${hostSentence}`;
-          if (!state.aiCache[pwKey]) {
-            const entry = {
-              word: pw.surface,
-              baseForm: pw.baseForm || pw.surface,
-              article: pw.article || '',
-              partOfSpeech: pw.partOfSpeech || '',
-              rektion: pw.rektion || '',
-              georgianMeaning: pw.georgianMeaning,
-              sentenceTranslation: sentMap[hostSentence] || result.sentenceTranslation,
-              grammarNote: pw.grammarNote || '',
-              companionSurface: [],
-              source: 'gemini-paragraph'
-            };
-            putCache(pwKey, entry);
-            newlyCachedEntries.push({ ...entry, _hostSentence: hostSentence });
-          }
+          const hostSentence = cleanSentenceKey(pw.sentence || cleanSent);
+          const normSurf = normalizeGerman(pw.surface);
+          const pwKey = `${normSurf}::${hostSentence}`;
+          const entry = {
+            word: pw.surface,
+            baseForm: pw.baseForm || pw.surface,
+            article: pw.article || '',
+            partOfSpeech: pw.partOfSpeech || '',
+            rektion: pw.rektion || '',
+            georgianMeaning: pw.georgianMeaning,
+            sentenceTranslation: sentMap[hostSentence] || result.sentenceTranslation,
+            grammarNote: pw.grammarNote || '',
+            companionSurface: [],
+            source: 'gemini-paragraph'
+          };
+          putCache(pwKey, entry);
+          putCache(`${normSurf}::__para__`, entry);
+          newlyCachedEntries.push({ ...entry, _hostSentence: hostSentence });
         });
       }
 
       saveState();
 
       if (typeof window.saveToSharedLexicon === 'function') {
-        window.saveToSharedLexicon(newlyCachedEntries, sentence, isPhrase).catch(() => {});
+        window.saveToSharedLexicon(newlyCachedEntries, cleanSent, isPhrase).catch(() => {});
       }
 
       return result;
@@ -1638,17 +1717,19 @@ Return ONLY valid JSON (all explanations in natural Georgian):
 
       const paraEl = tokenEl.closest('.reading-paragraph');
       const paragraphText = paraEl ? paraEl.textContent.trim() : sentence;
-      const cacheKey = `${normalizeGerman(word)}::${sentence.trim()}`;
+      const cleanSent = cleanSentenceKey(sentence);
+      const cacheKey = `${normalizeGerman(word)}::${cleanSent}`;
 
       if (forceAiRefresh) {
         delete state.aiCache[cacheKey];
+        delete state.aiCache[`${normalizeGerman(word)}::__para__`];
       }
-      if (!state.aiCache[cacheKey] && state.geminiKey) {
+      if (!lookupLocalCache(word, cleanSent)) {
         document.getElementById('popLoadingState').classList.remove('hidden');
       }
 
       try {
-        const aiAnalysis = await fetchGeminiAnalysis(word, sentence, false, paragraphText);
+        const aiAnalysis = await fetchGeminiAnalysis(word, cleanSent, false, paragraphText);
         if (aiAnalysis && state.activeSelection && state.activeSelection.occId === occId) {
           state.currentAnalysis = aiAnalysis;
           renderPopoverContent(aiAnalysis, state.savedWords[occId]);
@@ -1660,17 +1741,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
         }
       } catch (err) {
         document.getElementById('popLoadingState').classList.add('hidden');
-        console.warn('Gemini enrichment fallback:', err);
-        if (state.activeSelection && state.activeSelection.occId === occId && state.geminiKey) {
-          const isQuota = err?.status === 429 || String(err?.message || '').toLowerCase().includes('quota');
-          const isBadKey = err?.status === 400 || err?.status === 403 || String(err?.message || '').toLowerCase().includes('api key');
-          const hint = isQuota
-            ? '⏳ Gemini-ის წუთობრივი ლიმიტი ამოიწურა — დაელოდეთ 10 წამს და დააჭირეთ ↻-ს'
-            : isBadKey
-            ? '⚠️ Gemini API გასაღები არასწორია ან ვადაგასულია — შეამოწმეთ „AI-ს ჩართვა“-ში'
-            : `⚠️ AI დროებით მიუწვდომელია (${err?.status || 'შეცდომა'}) — სცადეთ ↻`;
-          document.getElementById('popGeorgianMeaning').textContent = hint;
-        }
+        console.warn('Enrichment fallback:', err);
       }
     }
 

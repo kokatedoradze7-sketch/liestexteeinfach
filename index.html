@@ -152,45 +152,45 @@
       border-right: 1px solid #E2E8F0;
       border-bottom: 1px solid #E2E8F0;
     }
+      <!-- Right: Minimal Action Buttons & Clear AI Activation Label -->
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button onclick="openNewTextModal()" class="inline-flex items-center gap-1.5 px-2.5 py-2 sm:px-3.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-stone-200 shadow-2xs transition-colors" title="ახალი ტექსტის ჩასმა">
+          <svg class="w-4 h-4 text-indigo-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" /></svg>
+          <span>ახალი ტექსტი</span>
+        </button>
 
-    @keyframes shimmer {
-      0% { background-position: -200% 0; }
-      100% { background-position: 200% 0; }
-    }
-    .shimmer {
-      background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
-      background-size: 200% 100%;
-      animation: shimmer 1.25s infinite linear;
-    }
-  </style>
-</head>
-<body class="min-h-screen flex flex-col antialiased selection:bg-indigo-100 selection:text-indigo-950">
+        <button onclick="openVocabDrawer()" class="inline-flex items-center gap-1.5 px-2.5 py-2 sm:px-3.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-2xs transition-colors" title="მონიშნული სიტყვები">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" /></svg>
+          <span class="hidden sm:inline">მონიშნული სიტყვები</span>
+          <span>(<span id="savedCountBadge">0</span>)</span>
+        </button>
 
-  <!-- Top Navigation Bar -->
-  <header class="sticky top-0 z-30 bg-[#FAF9F6]/95 backdrop-blur-md border-b border-stone-200/80">
-    <div class="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-3">
-      <!-- Left: Clean Interlocking Open-Book Icon Only (no text inside logo) -->
-      <div class="flex items-center gap-2.5 min-w-0">
-        <div class="w-11 h-10 rounded-xl bg-white border border-stone-200/90 flex items-center justify-center shadow-2xs shrink-0 p-1">
-          <svg viewBox="0 0 120 100" class="w-full h-full" aria-label="LiesTexteEinfach.ge">
-            <defs>
-              <linearGradient id="lteBlueGrad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#3b628c" />
-                <stop offset="100%" stop-color="#162f4d" />
-              </linearGradient>
-              <linearGradient id="lteGoldGrad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#dfc086" />
-                <stop offset="100%" stop-color="#9d7942" />
-              </linearGradient>
-            </defs>
-            <!-- Left Blue Open Book -->
-            <path d="M12 16v58c13 0 25 4 35 12V28C37 19 25 14 12 14v2z" fill="none" stroke="url(#lteBlueGrad)" stroke-width="6.5" stroke-linejoin="round" />
-            <path d="M47 28c7-10 17-14 27-14v18" fill="none" stroke="url(#lteBlueGrad)" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" />
-            <path d="M47 86c6-3 12-5 17-5" fill="none" stroke="url(#lteBlueGrad)" stroke-width="6" stroke-linecap="round" />
-            <!-- Right Gold Interlocking Book -->
-            <path d="M61 36c6 1 11 4 15 8" fill="none" stroke="url(#lteGoldGrad)" stroke-width="6" stroke-linecap="round" />
-            <path d="M47 86c14-12 22-30 33-42 9-9 19-13 28-13v52c-11 0-21 4-28 12-6-6-13-10-21-11" fill="none" stroke="url(#lteGoldGrad)" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
+        <button id="aiStatusPillBtn" onclick="openApiModal()" class="relative inline-flex items-center px-2.5 py-2 sm:px-3.5 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 hover:text-indigo-700 bg-white hover:bg-slate-50 border border-stone-200 transition-colors shadow-2xs" title="უფრო დეტალური AI-განმარტების ჩართვა" aria-label="AI-ს ჩართვა">
+          <span class="sm:hidden">AI</span>
+          <span class="hidden sm:inline">AI-ს ჩართვა</span>
+          <span id="aiStatusDot" class="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-[#FAF9F6]"></span>
+        </button>
+
+        <button id="googleAuthBtn" onclick="openAccountModal()" aria-label="Google-ით შესვლა და პროგრესის შენახვა" class="inline-flex items-center gap-1.5 px-2.5 py-2 sm:px-3 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-stone-200 shadow-2xs transition-colors" title="Google-ით შესვლა და პროგრესის შენახვა">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.91c-.58 2.96-2.25 5.48-4.73 7.18l7.64 5.92c4.46-4.12 7.16-10.19 7.16-17.57z"/><path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.88.93 7.56 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.78l-7.64-5.92c-2.12 1.42-4.84 2.27-8.27 2.27-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 43.62 14.62 48 24 48z"/></svg>
+          <span id="googleAuthLabel" class="hidden sm:inline">Google-ით შესვლა</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Single-Column Distraction-Free Reading Canvas -->
+  <main class="flex-1 w-full px-4 sm:px-6 py-7 sm:py-10">
+    <article class="max-w-[780px] mx-auto bg-white rounded-3xl border border-stone-200/90 shadow-[0_2px_20px_-6px_rgba(15,23,42,0.06)] px-6 py-8 sm:px-12 sm:py-11">
+
+      <!-- Reader Header -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 mb-7 border-b border-stone-100">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="inline-block w-2 h-2 rounded-full bg-indigo-500"></span>
+            <span class="text-xs font-medium text-slate-400">დააჭირეთ ნებისმიერ სიტყვას AI განმარტებისთვის</span>
+          </div>
+          <h1 id="activeTextTitle" class="text-xl sm:text-2xl font-bold text-slate-900 mt-1">Willkommen</h1>
         </div>
         <div class="min-w-0">
           <div class="font-bold text-slate-900 text-sm sm:text-lg tracking-tight truncate">
@@ -462,26 +462,35 @@
   <div id="apiSettingsModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full p-6 space-y-4">
       <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <h2 class="text-lg font-bold text-slate-900">ჭკვიანი AI მასწავლებლის ჩართვა (არასავალდებულო)</h2>
+        <h2 class="text-lg font-bold text-slate-900">Gemini AI-ის დაკავშირება (არასავალდებულო)</h2>
         <button onclick="closeApiModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
         </button>
       </div>
 
       <div class="space-y-3 text-xs sm:text-sm text-slate-600 leading-relaxed">
-        <p>
-          საიტი ავტომატურად თარგმნის სიტყვებს, მაგრამ თუ გსურთ, რომ <strong>ხელოვნურმა ინტელექტმა (Gemini AI)</strong> კონტექსტში აგიხსნათ არტიკლი (<span class="font-mono text-xs">der/die/das</span>), ზმნის მართვა (<span class="font-mono text-xs">Rektion</span>) და ბრუნვები, ჩართეთ თქვენი პირადი უფასო AI ასისტენტი:
-        </p>
+        <div class="space-y-1">
+          <p class="text-sm font-semibold text-slate-900">გსურთ, რომ გერმანული ტექსტის კითხვისას სიტყვების განმარტება უფრო დეტალური იყოს?</p>
+          <p>
+            სურვილის შემთხვევაში, შეგიძლიათ საიტს დაუკავშიროთ თქვენი <strong>Google Gemini AI</strong>. ამის შემდეგ, ტექსტში რომელიმე სიტყვაზე დაჭერისას, Gemini ამ სიტყვას შესაბამისი წინადადების კონტექსტში გააანალიზებს და მოგაწვდით მის ქართულ მნიშვნელობას, წინადადების თარგმანსა და გრამატიკულ განმარტებას — მაგალითად, არტიკლს (<span class="font-mono text-xs">der/die/das</span>), ბრუნვასა და ზმნის მართვას (<span class="font-mono text-xs">Rektion</span>).
+          </p>
+        </div>
 
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-700 space-y-1">
+          <p><strong>ეს პარამეტრი არასავალდებულოა.</strong> საიტის გამოყენება Gemini-ის გარეშეც შეგიძლიათ. მისი დაკავშირება დამატებითი შესაძლებლობაა უფრო დეტალური და კონტექსტზე მორგებული განმარტებების მისაღებად.</p>
+          <p>ანალიზისთვის Gemini-ს ეგზავნება მხოლოდ არჩეული სიტყვა და ის წინადადება, რომელშიც ეს სიტყვა გვხვდება — არა მთლიანი ტექსტი. თქვენი API გასაღები ინახება თქვენს ბრაუზერში.</p>
+        </div>
+
+        <p class="font-semibold text-slate-800">Gemini-ის დასაკავშირებლად მიჰყევით ამ ნაბიჯებს:</p>
         <ol class="bg-indigo-50/70 border border-indigo-100 rounded-xl p-3.5 text-slate-800 space-y-1 text-xs">
           <li><strong>1.</strong> გახსენით <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="font-bold text-indigo-600 underline">Google AI Studio (aistudio.google.com/apikey)</a></li>
-          <li><strong>2.</strong> დააჭირეთ <strong>Create API key</strong> და დააკოპირეთ კოდი</li>
-          <li><strong>3.</strong> ჩასვით ქვემოთ — სრულიად უფასოა და ინახება მხოლოდ თქვენს ბრაუზერში</li>
+          <li><strong>2.</strong> დააჭირეთ <strong>Create API key</strong> და დააკოპირეთ გასაღები</li>
+          <li><strong>3.</strong> ჩასვით გასაღები ქვემოთ — ის შეინახება მხოლოდ თქვენს ბრაუზერში</li>
         </ol>
 
         <div>
-          <label for="geminiApiKeyInput" class="block text-xs font-semibold text-slate-700 mb-1">თქვენი პირადი Gemini კოდი</label>
-          <input id="geminiApiKeyInput" type="password" placeholder="ჩასვით დაკოპირებული კოდი..." class="w-full px-3.5 py-2.5 text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white" />
+          <label for="geminiApiKeyInput" class="block text-xs font-semibold text-slate-700 mb-1">Gemini API გასაღები</label>
+          <input id="geminiApiKeyInput" type="password" placeholder="ჩასვით API გასაღები..." class="w-full px-3.5 py-2.5 text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white" />
         </div>
       </div>
 
@@ -610,114 +619,46 @@
     <div id="toastText" class="px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-medium shadow-lg"></div>
   </div>
 
-  <!-- ======================================================================= -->
-  <!-- MODAL: USER FEEDBACK (MODERATION FILTER) & CREATOR ANALYTICS PANEL      -->
-  <!-- ======================================================================= -->
-  <div id="feedbackModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+  <!-- GOOGLE ACCOUNT & CLOUD SYNC MODAL -->
+  <div id="accountModal" class="hidden fixed inset-0 z-[60] bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4">
+      <div class="flex items-start justify-between border-b border-slate-100 pb-3 gap-3">
         <div>
-          <h2 class="text-lg font-bold text-slate-900">უკუკავშირი და იდეები</h2>
-          <p class="text-xs text-slate-500">გაგვიზიარეთ შენიშვნა საიტის გასაუმჯობესებლად</p>
+          <h2 class="text-lg font-bold text-slate-900">შენი პირადი სასწავლო სივრცე</h2>
+          <p class="text-xs text-slate-500 mt-1">შეინახე პროგრესი და გააგრძელე სწავლა სხვა მოწყობილობიდან.</p>
         </div>
-        <button onclick="closeFeedbackModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+        <button onclick="closeAccountModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100" aria-label="დახურვა">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
         </button>
       </div>
 
-      <!-- Mode Switcher: User Feedback Form vs Creator Stats Panel -->
-      <div class="flex items-center gap-2 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
-        <button id="fbTabFormBtn" type="button" onclick="switchFeedbackTab('form')" class="flex-1 py-1.5 rounded-lg bg-white text-slate-900 shadow-2xs transition-all">
-          შენიშვნის გაგზავნა
-        </button>
-        <button id="fbTabAdminBtn" type="button" onclick="switchFeedbackTab('admin')" class="flex-1 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition-all">
-          სტატისტიკა და შემოსული (<span id="feedbackCountBadge">0</span>)
+      <div id="accountSignedOut" class="space-y-3">
+        <p class="text-sm text-slate-600 leading-relaxed">Google ანგარიშით შესვლის შემდეგ შენი დამატებული ტექსტები, მონიშნული სიტყვები, ქართული განმარტებები და სწავლის პროგრესი დაცულად შეინახება ონლაინ. იმავე ანგარიშით სხვა ტელეფონიდან ან კომპიუტერიდან შესვლისას შენს მასალებს კვლავ იხილავ.</p>
+        <div class="rounded-xl bg-indigo-50/70 border border-indigo-100 p-3 text-xs text-indigo-900 leading-relaxed">შესვლა არასავალდებულოა. საიტის გამოყენება ანგარიშის გარეშეც შეგიძლია; ასეთ შემთხვევაში მონაცემები მხოლოდ ამ მოწყობილობის ბრაუზერში შეინახება.</div>
+        <div id="accountSetupNotice" class="hidden rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 leading-relaxed"></div>
+        <button id="googleSignInAction" onclick="signInWithGoogle()" class="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-sm font-semibold text-slate-800 shadow-sm transition-colors">
+          <svg class="w-5 h-5" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.91c-.58 2.96-2.25 5.48-4.73 7.18l7.64 5.92c4.46-4.12 7.16-10.19 7.16-17.57z"/><path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.88.93 7.56 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.78l-7.64-5.92c-2.12 1.42-4.84 2.27-8.27 2.27-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 43.62 14.62 48 24 48z"/></svg>
+          Google-ით შესვლა
         </button>
       </div>
 
-      <!-- TAB 1: PUBLIC USER FEEDBACK FORM (WITH PROFANITY & SPAM SHIELD) -->
-      <form id="feedbackFormView" onsubmit="submitUserFeedback(event)" class="space-y-3.5">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label for="fbCategory" class="block text-xs font-semibold text-slate-600 mb-1">თემა</label>
-            <select id="fbCategory" class="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500">
-              <option value="idea">💡 ახალი იდეა / ფუნქცია</option>
-              <option value="bug">🛠 ხარვეზი / შეცდომა</option>
-              <option value="translation">📖 თარგმანის / გრამატიკის შენიშვნა</option>
-              <option value="review">⭐ ზოგადი შეფასება</option>
-            </select>
-          </div>
-          <div>
-            <label for="fbAuthorName" class="block text-xs font-semibold text-slate-600 mb-1">სახელი (არასავალდებულო)</label>
-            <input id="fbAuthorName" type="text" maxlength="40" placeholder="მაგ: ანა / სტუდენტი" class="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white" />
+      <div id="accountSignedIn" class="hidden space-y-3">
+        <div class="flex items-center gap-3">
+          <img id="accountUserPhoto" src="" alt="" class="hidden w-11 h-11 rounded-full border border-slate-200 object-cover" />
+          <div class="min-w-0">
+            <div id="accountUserName" class="font-bold text-slate-900 text-sm truncate"></div>
+            <div id="accountUserEmail" class="text-xs text-slate-500 truncate"></div>
           </div>
         </div>
-
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <label for="fbMessageText" class="block text-xs font-semibold text-slate-600">თქვენი შენიშვნა ან შეთავაზება</label>
-            <span id="fbCharCounter" class="text-[11px] text-slate-400">0 / 500</span>
-          </div>
-          <textarea id="fbMessageText" rows="4" maxlength="500" required oninput="updateFbCharCount()" placeholder="დაწერეთ კონკრეტული შენიშვნა ან რა ფუნქციის დამატებას ისურვებდით..." class="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white leading-relaxed"></textarea>
+        <div class="rounded-xl bg-emerald-50 border border-emerald-100 p-3 space-y-1">
+          <div class="text-xs font-bold text-emerald-900">ღრუბლოვანი სინქრონიზაცია</div>
+          <p id="accountSyncStatus" class="text-xs text-emerald-800 leading-relaxed">მონაცემები იტვირთება...</p>
         </div>
-
-        <!-- Moderation Warning Banner -->
-        <div id="fbModerationError" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800 leading-relaxed"></div>
-
-        <div class="flex items-center justify-between pt-1">
-          <span class="text-[11px] text-slate-400">🛡 ავტომატური ცენზურისა და სპამის ფილტრი ჩართულია</span>
-          <button type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-xs transition-colors">
-            გაგზავნა
-          </button>
-        </div>
-      </form>
-
-      <!-- TAB 2: CREATOR ANALYTICS & INBOX (PIN PROTECTED) -->
-      <div id="feedbackAdminView" class="hidden space-y-4">
-        <!-- Live Counter Cards -->
-        <div class="grid grid-cols-3 gap-2.5 text-center">
-          <div class="p-3 rounded-xl bg-indigo-50/70 border border-indigo-100">
-            <div id="statUniqueUsers" class="text-lg sm:text-xl font-bold text-indigo-900">1</div>
-            <div class="text-[11px] font-medium text-indigo-700">ახალი მომხმარებელი</div>
-          </div>
-          <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-100">
-            <div id="statTotalVisits" class="text-lg sm:text-xl font-bold text-emerald-900">1</div>
-            <div class="text-[11px] font-medium text-emerald-700">საერთო ვიზიტი</div>
-          </div>
-          <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-100">
-            <div id="statFeedbackTotal" class="text-lg sm:text-xl font-bold text-amber-900">0</div>
-            <div class="text-[11px] font-medium text-amber-700">მიღებული შენიშვნა</div>
-          </div>
-        </div>
-
-        <!-- Optional Email Webhook Setup (Formspree) -->
-        <details class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs">
-          <summary class="font-semibold text-slate-700 cursor-pointer select-none">
-            ✉ ელფოსტაზე მიღების პარამეტრი (არასავალდებულო)
-          </summary>
-          <div class="mt-2.5 space-y-2 text-slate-600">
-            <p class="text-[11px] leading-relaxed">
-              თუ გსურთ, რომ სხვადასხვა მოწყობილობიდან გაგზავნილი უკუკავშირი პირდაპირ თქვენს ელფოსტაზე მოვიდეს, ჩასვით უფასო <a href="https://formspree.io" target="_blank" rel="noopener noreferrer" class="text-indigo-600 underline font-semibold">Formspree.io</a> ბმული:
-            </p>
-            <div class="flex gap-1.5">
-              <input id="fbWebhookInput" type="url" placeholder="https://formspree.io/f/xxxxxxx" class="flex-1 px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-              <button type="button" onclick="saveFeedbackWebhook()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold rounded-lg">
-                შენახვა
-              </button>
-            </div>
-          </div>
-        </details>
-
-        <!-- Inbox List -->
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold text-slate-700">შემოსული უკუკავშირები:</span>
-          <button type="button" onclick="exportFeedbackReport()" class="text-xs font-semibold text-indigo-600 hover:underline">
-            ↓ რეპორტის გადმოწერა
-          </button>
-        </div>
-
-        <div id="feedbackInboxList" class="space-y-2.5 max-h-60 overflow-y-auto pr-1"></div>
+        <p class="text-[11px] text-slate-500 leading-relaxed">შენახვისთვის გამოიყენება შენი Google ანგარიში. Gemini-ის პირადი API გასაღები უსაფრთხოების მიზნით მხოლოდ ამ მოწყობილობაზე რჩება და სხვა მოწყობილობაზე ცალკე უნდა შეიყვანო.</p>
+        <button onclick="signOutFromApp()" class="w-full px-4 py-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-sm font-semibold transition-colors">ანგარიშიდან გამოსვლა</button>
       </div>
+
+      <div class="pt-1 border-t border-slate-100 text-[11px] text-slate-400 leading-relaxed">შენი ტექსტები და სასწავლო მონაცემები ხელმისაწვდომია მხოლოდ იმ Google ანგარიშისთვის, რომლითაც შეხვედი.</div>
     </div>
   </div>
 
@@ -733,8 +674,10 @@
       GEMINI_KEY: 'lte_gemini_key_v1',
       DEVICE_UID: 'lte_device_uid_v1',
       ANALYTICS: 'lte_analytics_v1',
-      FEEDBACKS: 'lte_feedbacks_v1',
-      FB_WEBHOOK: 'lte_fb_webhook_v1'
+      ACTIVE_TEXT_UPDATED_AT: 'lte_active_text_updated_at_v1',
+      DELETED_TEXT_IDS: 'lte_deleted_text_ids_v1',
+      DELETED_WORD_IDS: 'lte_deleted_word_ids_v1',
+      ACCOUNT_OWNER_UID: 'lte_account_owner_uid_v1'
     };
 
     const BUILTIN_LEXICON = {
@@ -945,16 +888,18 @@
       { stem: 'teilnehmen', prep: 'an', formula: 'teil·nehmen an + Dativ', meaning: 'მონაწილეობის მიღება' }
     ];
 
-    const DEFAULT_TEXT_N5 = {
-      id: 'text-n5',
-      title: 'Text N5',
-      content: `Jedes Jahr sterben in Deutschland viele Jugendliche an Überdosis Heroin. Besonders in Großstädten, wie Berlin, Hamburg oder Köln, kann man Heroin in Diskotheken, in Cafés, in der U-Bahn und sogar auf den Schulhöfen kaufen.
+    const WELCOME_TEXT = {
+      id: 'welcome-intro',
+      title: 'Willkommen',
+      content: `Willkommen bei LiesTexteEinfach.ge!
 
-Es gibt unterschiedliche Ursachen, die die Jugendlichen zum Heroin führen können. Viele haben Probleme mit ihren Eltern oder in der Schule oder können keine Lehrstelle finden. Was kann man gegen das Rauschgiftproblem tun? Die Rauschgifthändler haben sich perfekt organisiert. Sie versuchen immer neue Kunden zu finden, es fällt ihnen leicht, die Jugendlichen zu finden, die die Drogen ausprobieren möchten. Von der Polizei wurden Kontrollen in Cafés, U-Bahnhöfen und Diskotheken durchgeführt. Diese Kontrollen brachten aber nicht den erwünschten Erfolg.
+Diese Website wurde entwickelt, um das Lesen und Bearbeiten deutscher Texte während des Sprachenlernens einfacher, übersichtlicher und effektiver zu gestalten. Sie hilft Ihnen dabei, neue Wörter direkt im Satzzusammenhang zu verstehen und Ihren Wortschatz Schritt für Schritt zu erweitern.
 
-In Deutschland wurde dabei mit Aufklärungsarbeit begonnen, auch die Medien helfen dabei. Es läuft im Fernseher ein kurzer Spot mit dem Titel: „Drogen — nein danke.“ Manchmal unterstützen auch Prominente diese Spots, indem sie sich öffentlich gegen den Gebrauch von Drogen aussprechen.
+Wählen Sie einen vorhandenen Text aus oder fügen Sie Ihren eigenen Text ein. Klicken Sie auf ein beliebiges Wort, um seine Bedeutung und – sofern verfügbar – weitere Informationen zur Grundform, zum Artikel, zur Wortart und zur Grammatik im jeweiligen Satz zu erhalten.
 
-Bei süchtigen Jugendlichen nutzt die Aufklärungsarbeit nichts mehr. Eine mögliche Hilfe für diese Menschen wäre eine Therapie in einer Wohngemeinschaft. Die jungen Leute werden dort von Pädagogen und Therapeuten betreut, sie haben bestimmte Aufgaben zu erfüllen, wie zum Beispiel kochen, einkaufen, saubermachen usw. Und auch die Verantwortung für die Gruppe zu übernehmen. Sie müssen lernen, die Schwierigkeiten zu bewältigen und ein anständiges Leben führen. Leider gibt es heute nicht genug Therapieplätze. Oft müssen die Jugendlichen lange auf einen Platz warten.`
+Sie können wichtige Wörter markieren und speichern, Ihre persönliche Vokabelliste jederzeit aufrufen und die gespeicherten Wörter später mit Lernkarten wiederholen. Auf diese Weise lernen Sie neue Begriffe nicht isoliert, sondern im natürlichen sprachlichen Zusammenhang.
+
+Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
     };
 
     const SAMPLE_B1_B2_TEXT = {
@@ -966,8 +911,8 @@ Bei süchtigen Jugendlichen nutzt die Aufklärungsarbeit nichts mehr. Eine mögl
     // 2. APPLICATION STATE & INITIALIZATION
     // =========================================================================
     const state = {
-      texts: [DEFAULT_TEXT_N5],
-      activeTextId: 'text-n5',
+      texts: [WELCOME_TEXT],
+      activeTextId: 'welcome-intro',
       savedWords: {},
       aiCache: {},
       geminiKey: '',
@@ -977,9 +922,11 @@ Bei süchtigen Jugendlichen nutzt die Aufklärungsarbeit nichts mehr. Eine mögl
       flashcards: [],
       fcIdx: 0,
       fcFlipped: false,
-      analytics: { uniqueUsers: 1, totalVisits: 1, knownDevices: [] },
-      feedbacks: [],
-      fbWebhook: ''
+      activeTextUpdatedAt: 0,
+      deletedTextIds: {},
+      deletedWordIds: {},
+      _revision: 0,
+      analytics: { uniqueUsers: 1, totalVisits: 1, knownDevices: [] }
     };
 
     function normalizeKey(str) {
@@ -990,30 +937,46 @@ Bei süchtigen Jugendlichen nutzt die Aufklärungsarbeit nichts mehr. Eine mögl
       return `${textId}::s${sentenceIndex}::w${wordIndex}`;
     }
 
-    function saveState() {
+    function saveState(syncCloud = true) {
+      state._revision = (state._revision || 0) + 1;
       try {
         localStorage.setItem(KEYS.TEXTS, JSON.stringify(state.texts));
         localStorage.setItem(KEYS.ACTIVE_TEXT, state.activeTextId);
         localStorage.setItem(KEYS.SAVED_WORDS, JSON.stringify(state.savedWords));
         localStorage.setItem(KEYS.AI_CACHE, JSON.stringify(state.aiCache));
+        localStorage.setItem(KEYS.ACTIVE_TEXT_UPDATED_AT, String(state.activeTextUpdatedAt || 0));
+        localStorage.setItem(KEYS.DELETED_TEXT_IDS, JSON.stringify(state.deletedTextIds || {}));
+        localStorage.setItem(KEYS.DELETED_WORD_IDS, JSON.stringify(state.deletedWordIds || {}));
       } catch (e) {
         console.warn('localStorage save warning:', e);
+      }
+
+      if (syncCloud && window.LTECloudSync && typeof window.LTECloudSync.scheduleSync === 'function') {
+        window.LTECloudSync.scheduleSync();
       }
     }
 
     function init() {
       try {
-        // Non-destructive read: preserve all existing user texts, saved words, and cache across code updates
         const storedTexts = JSON.parse(localStorage.getItem(KEYS.TEXTS) || 'null');
         if (Array.isArray(storedTexts) && storedTexts.length > 0) {
-          const hasDefault = storedTexts.some(t => t.id === 'text-n5');
-          state.texts = hasDefault ? storedTexts : [...storedTexts, DEFAULT_TEXT_N5];
+          const hasWelcome = storedTexts.some(t => t && t.id === WELCOME_TEXT.id);
+          state.texts = hasWelcome ? storedTexts : [WELCOME_TEXT, ...storedTexts];
         }
 
         const storedActive = localStorage.getItem(KEYS.ACTIVE_TEXT);
-        if (storedActive && state.texts.some(t => t.id === storedActive)) {
+        if (storedActive === 'text-n5') {
+          state.activeTextId = WELCOME_TEXT.id;
+        } else if (storedActive && state.texts.some(t => t.id === storedActive)) {
           state.activeTextId = storedActive;
         }
+        const storedActiveUpdatedAt = Number(localStorage.getItem(KEYS.ACTIVE_TEXT_UPDATED_AT) || 0);
+        state.activeTextUpdatedAt = storedActiveUpdatedAt || (storedActive ? Date.now() : 0);
+
+        const storedDeletedTexts = JSON.parse(localStorage.getItem(KEYS.DELETED_TEXT_IDS) || 'null');
+        if (storedDeletedTexts && typeof storedDeletedTexts === 'object') state.deletedTextIds = storedDeletedTexts;
+        const storedDeletedWords = JSON.parse(localStorage.getItem(KEYS.DELETED_WORD_IDS) || 'null');
+        if (storedDeletedWords && typeof storedDeletedWords === 'object') state.deletedWordIds = storedDeletedWords;
 
         const storedWords = JSON.parse(localStorage.getItem(KEYS.SAVED_WORDS) || 'null');
         if (storedWords && typeof storedWords === 'object') {
@@ -1025,7 +988,6 @@ Bei süchtigen Jugendlichen nutzt die Aufklärungsarbeit nichts mehr. Eine mögl
           state.aiCache = storedCache;
         }
 
-        // Automatically purge old broken heuristic entries (e.g. capitalized nouns split as verbs)
         let cacheCleaned = false;
         Object.keys(state.aiCache).forEach(k => {
           const entry = state.aiCache[k];
@@ -1046,7 +1008,7 @@ Bei süchtigen Jugendlichen nutzt die Aufklärungsarbeit nichts mehr. Eine mögl
         console.warn('localStorage load warning:', e);
       }
 
-      initAnalyticsAndFeedback();
+      initAnalytics();
       syncAiKeyUI();
       renderTextDropdown();
       renderReadingCanvas();
@@ -1122,7 +1084,7 @@ Bei süchtigen Jugendlichen nutzt die Aufklärungsarbeit nichts mehr. Eine mögl
     // 4. TEXT MANAGEMENT & TOKENIZED READING CANVAS
     // =========================================================================
     function getActiveText() {
-      return state.texts.find(t => t.id === state.activeTextId) || state.texts[0] || DEFAULT_TEXT_N5;
+      return state.texts.find(t => t.id === state.activeTextId) || state.texts[0] || WELCOME_TEXT;
     }
 
     function renderTextDropdown() {
@@ -1136,12 +1098,13 @@ Bei süchtigen Jugendlichen nutzt die Aufklärungsarbeit nichts mehr. Eine mögl
       document.getElementById('activeTextTitle').textContent = active.title;
       const delBtn = document.getElementById('deleteCustomTextBtn');
       if (delBtn) {
-        delBtn.classList.toggle('hidden', active.id === 'text-n5');
+        delBtn.classList.toggle('hidden', active.id === 'welcome-intro');
       }
     }
 
     function switchActiveText(textId) {
       state.activeTextId = textId;
+      state.activeTextUpdatedAt = Date.now();
       saveState();
       closePopover();
       renderTextDropdown();
@@ -1169,13 +1132,18 @@ Bei süchtigen Jugendlichen nutzt die Aufklärungsarbeit nichts mehr. Eine mögl
       const content = document.getElementById('modalTextContent').value.trim();
       if (!title || !content) return;
 
+      const createdAt = Date.now();
       const newObj = {
-        id: 'text-' + Date.now(),
+        id: 'text-' + createdAt,
         title,
-        content
+        content,
+        createdAt,
+        updatedAt: createdAt
       };
+      delete state.deletedTextIds[newObj.id];
       state.texts.unshift(newObj);
       state.activeTextId = newObj.id;
+      state.activeTextUpdatedAt = Date.now();
       saveState();
       closeNewTextModal();
       closePopover();
@@ -1186,9 +1154,11 @@ Bei süchtigen Jugendlichen nutzt die Aufklärungsarbeit nichts mehr. Eine mögl
 
     function deleteActiveCustomText() {
       const active = getActiveText();
-      if (!active || active.id === 'text-n5') return;
+      if (!active || active.id === 'welcome-intro') return;
       state.texts = state.texts.filter(t => t.id !== active.id);
-      state.activeTextId = state.texts[0] ? state.texts[0].id : 'text-n5';
+      state.deletedTextIds[active.id] = Date.now();
+      state.activeTextId = state.texts[0] ? state.texts[0].id : 'welcome-intro';
+      state.activeTextUpdatedAt = Date.now();
       saveState();
       closePopover();
       renderTextDropdown();
@@ -1740,7 +1710,10 @@ Respond ONLY with valid JSON with these exact keys:
 
       if (state.savedWords[occId]) {
         state.savedWords[occId].georgianMeaning = newMeaning;
+        state.savedWords[occId].updatedAt = Date.now();
+        delete state.deletedWordIds[occId];
       } else {
+        delete state.deletedWordIds[occId];
         state.savedWords[occId] = {
           occId,
           textId,
@@ -1774,8 +1747,10 @@ Respond ONLY with valid JSON with these exact keys:
 
       if (color === 'none') {
         delete state.savedWords[occId];
+        state.deletedWordIds[occId] = Date.now();
       } else {
         if (element) element.classList.add(`hl-${color}`);
+        delete state.deletedWordIds[occId];
         state.savedWords[occId] = {
           occId,
           textId,
@@ -1835,6 +1810,7 @@ Respond ONLY with valid JSON with these exact keys:
 
     function removeSavedWordById(occId) {
       delete state.savedWords[occId];
+      state.deletedWordIds[occId] = Date.now();
       saveState();
       updateSavedCounter();
       renderReadingCanvas();
@@ -2031,8 +2007,17 @@ Respond ONLY with valid JSON with these exact keys:
             data.texts.forEach(t => {
               if (t && t.id && t.title && t.content && !existingIds.has(t.id)) {
                 state.texts.push(t);
+                delete state.deletedTextIds[t.id];
                 existingIds.add(t.id);
               }
+            });
+          }
+
+          // Merge saved words & manual Georgian edits
+          if (data.savedWords && typeof data.savedWords === 'object') {
+            state.savedWords = { ...state.savedWords, ...data.savedWords };
+            Object.keys(data.savedWords).forEach(id => delete state.deletedWordIds[id]);
+          }
             });
           }
 
@@ -2399,6 +2384,151 @@ Respond ONLY with valid JSON with these exact keys:
     // =========================================================================
     // 12. GLOBAL EVENT LISTENERS & BOOTSTRAP
     // =========================================================================
+    // 11. VISITOR ANALYTICS
+    // =========================================================================
+    function initAnalytics() {
+      try {
+        let deviceUid = localStorage.getItem(KEYS.DEVICE_UID);
+        if (!deviceUid) {
+          deviceUid = 'usr-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+          localStorage.setItem(KEYS.DEVICE_UID, deviceUid);
+        }
+
+        const storedAnalytics = JSON.parse(localStorage.getItem(KEYS.ANALYTICS) || 'null');
+        if (storedAnalytics && typeof storedAnalytics === 'object') {
+          state.analytics = {
+            uniqueUsers: Number(storedAnalytics.uniqueUsers) || 0,
+            totalVisits: Number(storedAnalytics.totalVisits) || 0,
+            knownDevices: Array.isArray(storedAnalytics.knownDevices) ? storedAnalytics.knownDevices : []
+          };
+        }
+
+        if (!state.analytics.knownDevices.includes(deviceUid)) {
+          state.analytics.knownDevices.push(deviceUid);
+          state.analytics.uniqueUsers += 1;
+        }
+        state.analytics.totalVisits += 1;
+        localStorage.setItem(KEYS.ANALYTICS, JSON.stringify(state.analytics));
+      } catch (e) {
+        console.warn('Analytics init warning:', e);
+      }
+
+      syncGlobalNewUserCounter();
+      renderVisitorCount();
+    }
+
+    async function syncGlobalNewUserCounter() {
+      try {
+        const countedFlag = localStorage.getItem('lte_global_counted_v1');
+        const endpoint = countedFlag
+          ? 'https://api.counterapi.dev/v1/liestexteeinfach-ge/unique-users'
+          : 'https://api.counterapi.dev/v1/liestexteeinfach-ge/unique-users/up';
+        const res = await fetch(endpoint);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && typeof data.count === 'number' && data.count >= 1) {
+          if (!countedFlag) {
+            localStorage.setItem('lte_global_counted_v1', '1');
+          }
+          state.analytics.uniqueUsers = Math.max(state.analytics.uniqueUsers, data.count);
+          renderVisitorCount();
+        }
+      } catch (e) {}
+    }
+
+    function renderVisitorCount() {
+      const countLabel = document.getElementById('uniqueUsersCountLabel');
+      if (countLabel) {
+        countLabel.textContent = String(state.analytics.uniqueUsers);
+      }
+    }
+
+    // =========================================================================
+    // 12. GOOGLE ACCOUNT UI & LOCAL/CLOUD WORKSPACE BRIDGE
+    // =========================================================================
+    function openAccountModal() {
+      const modal = document.getElementById('accountModal');
+      if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeAccountModal() {
+      const modal = document.getElementById('accountModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function signInWithGoogle() {
+      if (window.LTEFirebaseAuth && typeof window.LTEFirebaseAuth.signIn === 'function') {
+        window.LTEFirebaseAuth.signIn();
+      } else {
+        showToast('Google-ით შესვლა ჯერ არ არის კონფიგურირებული');
+      }
+    }
+
+    function signOutFromApp() {
+      if (window.LTEFirebaseAuth && typeof window.LTEFirebaseAuth.signOut === 'function') {
+        window.LTEFirebaseAuth.signOut();
+      }
+    }
+
+    function applyWorkspaceFromCloud(data) {
+      const incomingTexts = Array.isArray(data.texts) ? data.texts : [];
+      const customTexts = incomingTexts.filter(t => t && t.id && t.id !== WELCOME_TEXT.id && t.title && typeof t.content === 'string');
+      state.texts = [WELCOME_TEXT, ...customTexts];
+      state.deletedTextIds = data.deletedTextIds && typeof data.deletedTextIds === 'object' ? data.deletedTextIds : {};
+      state.deletedWordIds = data.deletedWordIds && typeof data.deletedWordIds === 'object' ? data.deletedWordIds : {};
+      state.texts = state.texts.filter(t => t.id === WELCOME_TEXT.id || !state.deletedTextIds[t.id]);
+      if (!state.texts.some(t => t.id === WELCOME_TEXT.id)) state.texts.unshift(WELCOME_TEXT);
+      state.savedWords = data.savedWords && typeof data.savedWords === 'object' ? data.savedWords : {};
+      state.aiCache = data.aiCache && typeof data.aiCache === 'object' ? data.aiCache : {};
+      state.activeTextId = data.activeTextId && state.texts.some(t => t.id === data.activeTextId) ? data.activeTextId : WELCOME_TEXT.id;
+      state.activeTextUpdatedAt = Number(data.activeTextUpdatedAt) || 0;
+      Object.keys(state.savedWords).forEach(id => {
+        const deletedAt = Number(state.deletedWordIds[id] || 0);
+        const updatedAt = Number(state.savedWords[id]?.updatedAt || 0);
+        if (deletedAt && deletedAt >= updatedAt) delete state.savedWords[id];
+      });
+      saveState(false);
+      closePopover();
+      renderTextDropdown();
+      renderReadingCanvas();
+      updateSavedCounter();
+      renderDrawerWordList();
+    }
+
+    function getFreshWorkspaceForAccount() {
+      return {
+        texts: [WELCOME_TEXT],
+        activeTextId: WELCOME_TEXT.id,
+        activeTextUpdatedAt: 0,
+        savedWords: {},
+        aiCache: {},
+        deletedTextIds: {},
+        deletedWordIds: {}
+      };
+    }
+
+    window.LTEWorkspaceBridge = {
+      getWorkspace: () => JSON.parse(JSON.stringify({
+        texts: state.texts,
+        activeTextId: state.activeTextId,
+        activeTextUpdatedAt: state.activeTextUpdatedAt || 0,
+        savedWords: state.savedWords,
+        aiCache: state.aiCache,
+        deletedTextIds: state.deletedTextIds || {},
+        deletedWordIds: state.deletedWordIds || {}
+      })),
+      applyWorkspace: applyWorkspaceFromCloud,
+      getFreshWorkspace: getFreshWorkspaceForAccount,
+      getRevision: () => state._revision || 0,
+      hasLocalData: () => state.texts.some(t => t && t.id !== WELCOME_TEXT.id) ||
+        Object.keys(state.savedWords).length > 0 || Object.keys(state.aiCache).length > 0 ||
+        state.activeTextId !== WELCOME_TEXT.id || Object.keys(state.deletedTextIds || {}).length > 0 ||
+        Object.keys(state.deletedWordIds || {}).length > 0
+    };
+
+    // =========================================================================
+    // 13. GLOBAL EVENT LISTENERS & BOOTSTRAP
+    // =========================================================================
     document.addEventListener('click', (e) => {
       const popover = document.getElementById('wordPopover');
       if (!popover || popover.classList.contains('popover-hidden')) return;
@@ -2414,7 +2544,7 @@ Respond ONLY with valid JSON with these exact keys:
         closeApiModal();
         closeVocabDrawer();
         closeFlashcardsModal();
-        closeFeedbackModal();
+        closeAccountModal();
       }
     });
 
@@ -2424,7 +2554,474 @@ Respond ONLY with valid JSON with these exact keys:
       }
     });
 
-    window.addEventListener('DOMContentLoaded', init);
+    init();
+  </script>
+
+  <!-- Firebase Authentication + Cloud Firestore -->
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signInWithRedirect,
+      getRedirectResult,
+      onAuthStateChanged,
+      signOut,
+      setPersistence,
+      browserLocalPersistence
+    } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
+    import {
+      getFirestore,
+      doc,
+      runTransaction,
+      onSnapshot,
+      getDoc
+    } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+
+    await new Promise(resolve => {
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', resolve, { once: true });
+      else resolve();
+    });
+
+    const firebaseConfig = {
+      apiKey: 'AIzaSyAZhZHy1RZi4qPWMb-4Pk7kR1JLf9R5mh4',
+      authDomain: 'liestexteeinfach.firebaseapp.com',
+      projectId: 'liestexteeinfach',
+      storageBucket: 'liestexteeinfach.firebasestorage.app',
+      messagingSenderId: '278954897804',
+      appId: '1:278954897804:web:b2186b3c36872de4ba26a9'
+    };
+
+    const OWNER_KEY = 'lte_account_owner_uid_v1';
+    const isConfigured = !!(
+      firebaseConfig.apiKey && !firebaseConfig.apiKey.startsWith('YOUR_') &&
+      firebaseConfig.authDomain && !firebaseConfig.authDomain.includes('YOUR_PROJECT_ID') &&
+      firebaseConfig.projectId && !firebaseConfig.projectId.startsWith('YOUR_') &&
+      firebaseConfig.appId && !firebaseConfig.appId.startsWith('YOUR_')
+    );
+
+    let auth = null;
+    let db = null;
+    let currentUser = null;
+    let cloudReady = false;
+    let syncTimer = null;
+    let pullTimer = null;
+    let syncInProgress = false;
+    let syncAgain = false;
+    let authGeneration = 0;
+    let lastSyncedFingerprint = '';
+    let unsubscribers = [];
+
+    const mainDoc = uid => doc(db, 'users', uid, 'workspace', 'main');
+    const vocabDoc = uid => doc(db, 'users', uid, 'workspace', 'vocabulary');
+    const cacheDoc = uid => doc(db, 'users', uid, 'workspace', 'aiCache');
+
+    function cleanObject(value) {
+      return JSON.parse(JSON.stringify(value || {}));
+    }
+
+    function stableStringify(value) {
+      if (Array.isArray(value)) return '[' + value.map(stableStringify).join(',') + ']';
+      if (value && typeof value === 'object') {
+        return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + stableStringify(value[key])).join(',') + '}';
+      }
+      return JSON.stringify(value);
+    }
+
+    function mergeTimestampMaps(remote = {}, local = {}) {
+      const result = { ...remote };
+      Object.entries(local || {}).forEach(([key, value]) => {
+        result[key] = Math.max(Number(result[key] || 0), Number(value || 0));
+      });
+      return result;
+    }
+
+    function mergeWorkspace(local = {}, remote = {}) {
+      const deletedTextIds = mergeTimestampMaps(remote.deletedTextIds, local.deletedTextIds);
+      const deletedWordIds = mergeTimestampMaps(remote.deletedWordIds, local.deletedWordIds);
+
+      const textMap = new Map();
+      (remote.texts || []).forEach(text => {
+        if (text && text.id) textMap.set(text.id, text);
+      });
+      (local.texts || []).forEach(text => {
+        if (!text || !text.id) return;
+        const previous = textMap.get(text.id);
+        const prevTime = Number(previous?.updatedAt || previous?.createdAt || 0);
+        const nextTime = Number(text.updatedAt || text.createdAt || 0);
+        if (!previous || nextTime >= prevTime) textMap.set(text.id, text);
+      });
+      const texts = [...textMap.values()].filter(text => text.id === 'welcome-intro' || !deletedTextIds[text.id]);
+      if (!texts.some(text => text.id === 'welcome-intro')) {
+        const fallback = window.LTEWorkspaceBridge.getFreshWorkspace().texts[0];
+        texts.unshift(fallback);
+      }
+
+      const savedWords = { ...(remote.savedWords || {}) };
+      Object.entries(local.savedWords || {}).forEach(([id, item]) => {
+        const previous = savedWords[id];
+        if (!previous || Number(item?.updatedAt || 0) >= Number(previous?.updatedAt || 0)) {
+          savedWords[id] = item;
+        }
+      });
+      Object.keys(savedWords).forEach(id => {
+        if (Number(deletedWordIds[id] || 0) >= Number(savedWords[id]?.updatedAt || 0)) {
+          delete savedWords[id];
+        } else if (deletedWordIds[id]) {
+          delete deletedWordIds[id];
+        }
+      });
+
+      const aiCache = { ...(remote.aiCache || {}), ...(local.aiCache || {}) };
+      const localActiveTime = Number(local.activeTextUpdatedAt || 0);
+      const remoteActiveTime = Number(remote.activeTextUpdatedAt || 0);
+      const preferredActive = localActiveTime >= remoteActiveTime ? local.activeTextId : remote.activeTextId;
+      const activeTextId = texts.some(text => text.id === preferredActive)
+        ? preferredActive
+        : (texts[0]?.id || 'welcome-intro');
+
+      return {
+        schemaVersion: 1,
+        texts,
+        activeTextId,
+        activeTextUpdatedAt: Math.max(localActiveTime, remoteActiveTime),
+        savedWords,
+        aiCache,
+        deletedTextIds,
+        deletedWordIds
+      };
+    }
+
+    function splitWorkspace(workspace) {
+      return {
+        main: cleanObject({
+          schemaVersion: 1,
+          texts: workspace.texts || [],
+          activeTextId: workspace.activeTextId || 'welcome-intro',
+          activeTextUpdatedAt: workspace.activeTextUpdatedAt || 0,
+          deletedTextIds: workspace.deletedTextIds || {}
+        }),
+        vocabulary: cleanObject({
+          schemaVersion: 1,
+          savedWords: workspace.savedWords || {},
+          deletedWordIds: workspace.deletedWordIds || {}
+        }),
+        aiCache: cleanObject({
+          schemaVersion: 1,
+          aiCache: workspace.aiCache || {}
+        })
+      };
+    }
+
+    function combineCloudDocs(mainData, vocabData, cacheData) {
+      return {
+        texts: mainData?.texts || [],
+        activeTextId: mainData?.activeTextId || 'welcome-intro',
+        activeTextUpdatedAt: Number(mainData?.activeTextUpdatedAt || 0),
+        deletedTextIds: mainData?.deletedTextIds || {},
+        savedWords: vocabData?.savedWords || {},
+        deletedWordIds: vocabData?.deletedWordIds || {},
+        aiCache: cacheData?.aiCache || {}
+      };
+    }
+
+    async function getCloudWorkspace(uid) {
+      const [mainSnap, vocabSnap, cacheSnap] = await Promise.all([
+        getDoc(mainDoc(uid)), getDoc(vocabDoc(uid)), getDoc(cacheDoc(uid))
+      ]);
+      return combineCloudDocs(
+        mainSnap.exists() ? mainSnap.data() : null,
+        vocabSnap.exists() ? vocabSnap.data() : null,
+        cacheSnap.exists() ? cacheSnap.data() : null
+      );
+    }
+
+    function setAccountStatus(message, isError = false) {
+      const status = document.getElementById('accountSyncStatus');
+      if (status) {
+        status.textContent = message;
+        status.className = isError
+          ? 'text-xs text-rose-800 leading-relaxed'
+          : 'text-xs text-emerald-800 leading-relaxed';
+      }
+    }
+
+    function renderAccountUI(user) {
+      const signedOut = document.getElementById('accountSignedOut');
+      const signedIn = document.getElementById('accountSignedIn');
+      const label = document.getElementById('googleAuthLabel');
+      const setupNotice = document.getElementById('accountSetupNotice');
+      const signInButton = document.getElementById('googleSignInAction');
+      const photo = document.getElementById('accountUserPhoto');
+
+      if (label) label.textContent = user ? 'ჩემი სივრცე' : 'Google-ით შესვლა';
+      if (signedOut) signedOut.classList.toggle('hidden', !!user);
+      if (signedIn) signedIn.classList.toggle('hidden', !user);
+      if (setupNotice) setupNotice.classList.toggle('hidden', isConfigured);
+      if (setupNotice && !isConfigured) {
+        setupNotice.textContent = 'Google-ით შესვლა ჯერ არ არის გააქტიურებული.';
+      }
+      if (signInButton) signInButton.disabled = !isConfigured;
+      if (signInButton) signInButton.classList.toggle('opacity-50', !isConfigured);
+
+      if (user) {
+        const name = document.getElementById('accountUserName');
+        const email = document.getElementById('accountUserEmail');
+        if (name) name.textContent = user.displayName || 'Google მომხმარებელი';
+        if (email) email.textContent = user.email || '';
+        if (photo && user.photoURL) {
+          photo.src = user.photoURL;
+          photo.classList.remove('hidden');
+        } else if (photo) {
+          photo.classList.add('hidden');
+          photo.removeAttribute('src');
+        }
+      }
+    }
+
+    function friendlyAuthError(error) {
+      const code = error?.code || '';
+      const messages = {
+        'auth/popup-closed-by-user': 'შესვლის ფანჯარა დაიხურა. სურვილის შემთხვევაში სცადე თავიდან.',
+        'auth/popup-blocked': 'ბრაუზერმა შესვლის ფანჯარა დაბლოკა. დაუშვი pop-up ფანჯრები ამ საიტისთვის.',
+        'auth/unauthorized-domain': 'საიტის დომენი Firebase Authentication-ის Authorized domains-ში უნდა დაამატო.',
+        'auth/network-request-failed': 'ქსელთან კავშირი ვერ დამყარდა. შეამოწმე ინტერნეტი და სცადე თავიდან.',
+        'permission-denied': 'Firestore-ის წესები შესვლის მომხმარებელს საკუთარ მონაცემებზე წვდომას არ აძლევს. შეამოწმე Security Rules.',
+        'resource-exhausted': 'ღრუბლოვანი ჩანაწერი დასაშვებ ზომას აჭარბებს. შენი ადგილობრივი მონაცემები შენარჩუნებულია.'
+      };
+      return messages[code] || error?.message || 'უცნობი შეცდომა. სცადე თავიდან.';
+    }
+
+    async function persistMergedWorkspace(uid, localWorkspace) {
+      const refs = { main: mainDoc(uid), vocabulary: vocabDoc(uid), aiCache: cacheDoc(uid) };
+      let mergedResult = null;
+      await runTransaction(db, async transaction => {
+        const [mainSnap, vocabSnap, cacheSnap] = await Promise.all([
+          transaction.get(refs.main), transaction.get(refs.vocabulary), transaction.get(refs.aiCache)
+        ]);
+        const remote = combineCloudDocs(
+          mainSnap.exists() ? mainSnap.data() : null,
+          vocabSnap.exists() ? vocabSnap.data() : null,
+          cacheSnap.exists() ? cacheSnap.data() : null
+        );
+        const merged = mergeWorkspace(localWorkspace, remote);
+        const parts = splitWorkspace(merged);
+        transaction.set(refs.main, parts.main);
+        transaction.set(refs.vocabulary, parts.vocabulary);
+        transaction.set(refs.aiCache, parts.aiCache);
+        mergedResult = merged;
+      });
+      return mergedResult;
+    }
+
+    async function setupUserWorkspace(user) {
+      const generation = ++authGeneration;
+      cloudReady = false;
+      setAccountStatus('შენი სასწავლო სივრცე იტვირთება...');
+      const bridge = window.LTEWorkspaceBridge;
+      const storedOwner = localStorage.getItem(OWNER_KEY);
+      const mayImportLocal = !storedOwner || storedOwner === user.uid;
+      const localWorkspace = mayImportLocal ? bridge.getWorkspace() : bridge.getFreshWorkspace();
+
+      try {
+        const merged = await persistMergedWorkspace(user.uid, localWorkspace);
+        if (generation !== authGeneration || currentUser?.uid !== user.uid) return;
+        bridge.applyWorkspace(merged);
+        localStorage.setItem(OWNER_KEY, user.uid);
+        cloudReady = true;
+        lastSyncedFingerprint = stableStringify(merged);
+        setAccountStatus('შენი ტექსტები, მონიშნული სიტყვები და პროგრესი შენახულია და სინქრონიზებულია.');
+        showToast('Google ანგარიშთან სინქრონიზაცია ჩართულია');
+        startCloudListeners(user);
+      } catch (error) {
+        console.error('Cloud workspace load failed:', error);
+        setAccountStatus('სინქრონიზაცია ვერ მოხერხდა: ' + friendlyAuthError(error), true);
+        showToast('ღრუბლოვანი სინქრონიზაცია ვერ მოხერხდა');
+      }
+    }
+
+    function stopCloudListeners() {
+      unsubscribers.forEach(unsubscribe => {
+        try { unsubscribe(); } catch (_) {}
+      });
+      unsubscribers = [];
+      clearTimeout(pullTimer);
+    }
+
+    function startCloudListeners(user) {
+      stopCloudListeners();
+      const refs = [mainDoc(user.uid), vocabDoc(user.uid), cacheDoc(user.uid)];
+      unsubscribers = refs.map(ref => onSnapshot(ref, () => {
+        if (!cloudReady || currentUser?.uid !== user.uid) return;
+        clearTimeout(pullTimer);
+        pullTimer = setTimeout(() => refreshFromCloud(user), 350);
+      }, error => {
+        console.warn('Cloud listener warning:', error);
+        setAccountStatus('ცოცხალი სინქრონიზაცია დროებით შეწყდა. მონაცემები ამ მოწყობილობაზე კვლავ ინახება.', true);
+      }));
+    }
+
+    async function refreshFromCloud(user) {
+      if (!cloudReady || currentUser?.uid !== user.uid || syncInProgress) return;
+      try {
+        const remote = await getCloudWorkspace(user.uid);
+        if (currentUser?.uid !== user.uid) return;
+        const local = window.LTEWorkspaceBridge.getWorkspace();
+        const merged = mergeWorkspace(local, remote);
+        const mergedFingerprint = stableStringify(merged);
+        const localFingerprint = stableStringify(mergeWorkspace(local, {}));
+        const remoteFingerprint = stableStringify(mergeWorkspace(remote, {}));
+
+        if (mergedFingerprint !== localFingerprint) {
+          window.LTEWorkspaceBridge.applyWorkspace(merged);
+        }
+        if (mergedFingerprint !== remoteFingerprint) {
+          scheduleSync();
+        } else {
+          lastSyncedFingerprint = mergedFingerprint;
+          setAccountStatus('სინქრონიზებულია. შენი პროგრესი შენახულია Google ანგარიშში.');
+        }
+      } catch (error) {
+        console.warn('Cloud refresh warning:', error);
+        setAccountStatus('სინქრონიზაციის განახლება ვერ მოხერხდა. ადგილობრივი მონაცემები შენარჩუნებულია.', true);
+      }
+    }
+
+    async function syncWorkspaceNow() {
+      if (!currentUser || !cloudReady) return false;
+      if (syncInProgress) {
+        syncAgain = true;
+        return false;
+      }
+      syncInProgress = true;
+      const uid = currentUser.uid;
+      const revision = window.LTEWorkspaceBridge.getRevision();
+      const local = window.LTEWorkspaceBridge.getWorkspace();
+      setAccountStatus('ცვლილებები ღრუბელში ინახება...');
+      let succeeded = false;
+      try {
+        const merged = await persistMergedWorkspace(uid, local);
+        if (currentUser?.uid !== uid) return false;
+        if (window.LTEWorkspaceBridge.getRevision() === revision) {
+          const localFingerprint = stableStringify(mergeWorkspace(local, {}));
+          if (stableStringify(merged) !== localFingerprint) {
+            window.LTEWorkspaceBridge.applyWorkspace(merged);
+          }
+          lastSyncedFingerprint = stableStringify(merged);
+          setAccountStatus('სინქრონიზებულია. შენი პროგრესი შენახულია Google ანგარიშში.');
+          succeeded = true;
+        } else {
+          syncAgain = true;
+        }
+      } catch (error) {
+        console.error('Cloud sync failed:', error);
+        setAccountStatus('ღრუბელში შენახვა ვერ მოხერხდა: ' + friendlyAuthError(error), true);
+      } finally {
+        syncInProgress = false;
+        if (syncAgain) {
+          syncAgain = false;
+          scheduleSync(250);
+        }
+      }
+      return succeeded;
+    }
+
+    function scheduleSync(delay = 900) {
+      if (!currentUser || !cloudReady) return;
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(syncWorkspaceNow, delay);
+    }
+
+    async function handleGoogleSignIn() {
+      if (!isConfigured || !auth) {
+        window.openAccountModal();
+        return;
+      }
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      try {
+        if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+          await signInWithRedirect(auth, provider);
+        } else {
+          await signInWithPopup(auth, provider);
+        }
+      } catch (error) {
+        console.error('Google sign-in failed:', error);
+        window.showToast?.(friendlyAuthError(error));
+      }
+    }
+
+    async function handleGoogleSignOut() {
+      if (!auth) return;
+      try {
+        clearTimeout(syncTimer);
+        if (currentUser && cloudReady) {
+          while (syncInProgress) await new Promise(resolve => setTimeout(resolve, 100));
+          const saved = await syncWorkspaceNow();
+          if (!saved) {
+            window.showToast?.('გამოსვლამდე მონაცემები ღრუბელში ვერ შეინახა. სცადე ხელახლა, როცა კავშირი აღდგება.');
+            return;
+          }
+        }
+        await signOut(auth);
+      } catch (error) {
+        console.error('Google sign-out failed:', error);
+        window.showToast?.(friendlyAuthError(error));
+      }
+    }
+
+    window.LTECloudSync = { scheduleSync };
+    window.LTEFirebaseAuth = {
+      isConfigured,
+      signIn: handleGoogleSignIn,
+      signOut: handleGoogleSignOut
+    };
+
+    if (!isConfigured) {
+      renderAccountUI(null);
+    } else {
+      try {
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+        await setPersistence(auth, browserLocalPersistence);
+        await getRedirectResult(auth).catch(error => {
+          console.warn('Google redirect result:', error);
+          setAccountStatus(friendlyAuthError(error), true);
+        });
+        onAuthStateChanged(auth, async user => {
+          const previousUser = currentUser;
+          const previousCloudReady = cloudReady;
+          currentUser = user;
+          cloudReady = false;
+          stopCloudListeners();
+          if (!user) {
+            stopCloudListeners();
+            renderAccountUI(null);
+            if (previousUser) {
+              if (previousCloudReady) {
+                const fresh = window.LTEWorkspaceBridge.getFreshWorkspace();
+                window.LTEWorkspaceBridge.applyWorkspace(fresh);
+                localStorage.removeItem(OWNER_KEY);
+                setTimeout(() => setAccountStatus('Google ანგარიშიდან გამოსული ხარ. სტუმრის რეჟიმში მონაცემები მხოლოდ ამ მოწყობილობაზე შეინახება.'), 0);
+              } else {
+                localStorage.setItem(OWNER_KEY, previousUser.uid);
+                setTimeout(() => setAccountStatus('ღრუბლოვანი კავშირი ვერ დასრულდა; შენი მონაცემები ამ მოწყობილობაზე შენარჩუნებულია.'), 0);
+              }
+            }
+            return;
+          }
+          renderAccountUI(user);
+          setAccountStatus('ანგარიშთან დაკავშირება...');
+          await setupUserWorkspace(user);
+        });
+      } catch (error) {
+        console.error('Firebase initialization failed:', error);
+        renderAccountUI(null);
+        setAccountStatus('Firebase-ის ინიციალიზაცია ვერ მოხერხდა: ' + friendlyAuthError(error), true);
+      }
+    }
   </script>
 </body>
 </html>

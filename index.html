@@ -568,6 +568,9 @@
         <p id="popSentenceTranslation" class="text-xs sm:text-sm text-slate-700 leading-relaxed">...</p>
       </div>
 
+      <!-- German Synonyms Info -->
+      <div id="popSynonymsInfo" class="hidden text-[11px] text-slate-700 bg-slate-50 border border-slate-200/80 rounded-lg px-2.5 py-1.5"></div>
+
       <!-- Companion Part Info -->
       <div id="popCompanionInfo" class="hidden text-[11px] font-semibold text-violet-800 bg-violet-50 border border-violet-200/80 rounded-lg px-2.5 py-1.5"></div>
 
@@ -1325,6 +1328,11 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
 
       if (!wordKa) return null;
 
+      let freeSyns = [];
+      if (!isPhrase) {
+        freeSyns = await fetchGermanSynonymsFree(cleanWord);
+      }
+
       return {
         word,
         baseForm: word,
@@ -1334,9 +1342,58 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
         georgianMeaning: wordKa,
         sentenceTranslation: sentKa || wordKa,
         grammarNote: 'სწრაფი სარეზერვო თარგმანი (Gemini-ის უფასო დღიური/წუთობრივი ლიმიტის ამოწურვის გამო).',
+        synonyms: freeSyns,
         companionSurface: [],
         source: 'free-translate'
       };
+    }
+
+    async function fetchGermanSynonymsFree(germanWordOrBase) {
+      const cleanBase = String(germanWordOrBase || '')
+        .replace(/^(der|die|das|ein|eine)\s+/i, '')
+        .replace(/·/g, '')
+        .split('(')[0]
+        .trim();
+      if (!cleanBase || cleanBase.includes(' ')) return [];
+      try {
+        const res = await fetch(`https://www.openthesaurus.de/synonyme/search?q=${encodeURIComponent(cleanBase)}&format=application/json`);
+        if (!res.ok) return [];
+        const data = await res.json();
+        const terms = [];
+        const baseLower = cleanBase.toLowerCase();
+        if (Array.isArray(data?.synsets)) {
+          for (const synset of data.synsets) {
+            if (!Array.isArray(synset?.terms)) continue;
+            for (const t of synset.terms) {
+              const termText = (t?.term || '').replace(/\s*\([^)]*\)/g, '').trim();
+              if (termText && termText.toLowerCase() !== baseLower && !terms.includes(termText)) {
+                terms.push(termText);
+                if (terms.length >= 4) break;
+              }
+            }
+            if (terms.length >= 4) break;
+          }
+        }
+        return terms;
+      } catch (_) {
+        return [];
+      }
+    }
+
+    async function enrichMissingSynonymsForSavedWords() {
+      const words = Object.values(state.savedWords);
+      let updated = false;
+      await Promise.all(words.map(async (w) => {
+        if (w.isPhrase) return;
+        if (Array.isArray(w.synonyms) && w.synonyms.length > 0) return;
+        const syns = await fetchGermanSynonymsFree(w.baseForm || w.word);
+        if (syns.length > 0) {
+          w.synonyms = syns;
+          w.updatedAt = Date.now();
+          updated = true;
+        }
+      }));
+      if (updated) saveState();
     }
 
     async function callGeminiWithFallbackModels(prompt, signal) {
@@ -1663,6 +1720,19 @@ Return ONLY valid JSON (all explanations in natural Georgian):
 
       document.getElementById('popSentenceTranslation').textContent =
         (savedEntry && savedEntry.sentenceTranslation) || analysis.sentenceTranslation || '—';
+
+      const synInfo = document.getElementById('popSynonymsInfo');
+      const syns = (savedEntry && Array.isArray(savedEntry.synonyms) && savedEntry.synonyms.length > 0)
+        ? savedEntry.synonyms
+        : (Array.isArray(analysis.synonyms) ? analysis.synonyms.filter(Boolean) : []);
+      if (synInfo) {
+        if (syns.length > 0) {
+          synInfo.innerHTML = `<span class="font-semibold text-slate-500">Synonyme:</span> <span class="font-serif text-slate-800">${escapeHtml(syns.join(', '))}</span>`;
+          synInfo.classList.remove('hidden');
+        } else {
+          synInfo.classList.add('hidden');
+        }
+      }
 
       const compInfo = document.getElementById('popCompanionInfo');
       if (Array.isArray(analysis.companionSurface) && analysis.companionSurface.length > 0) {
@@ -2114,15 +2184,15 @@ Return ONLY valid JSON (all explanations in natural Georgian):
         </div>
       `).join('');
     }
-
-    function openFlashcardsModal() {
+    async function openFlashcardsModal() {
       const all = Object.values(state.savedWords);
       if (all.length === 0) {
         showToast('ჯერ მონიშნეთ მინიმუმ 1 სიტყვა ტექსტში');
         return;
       }
+      await enrichMissingSynonymsForSavedWords();
       const priority = { yellow: 1, orange: 2, green: 3 };
-      state.flashcards = [...all].sort((a, b) => (priority[a.color] || 9) - (priority[b.color] || 9));
+      state.flashcards = [...Object.values(state.savedWords)].sort((a, b) => (priority[a.color] || 9) - (priority[b.color] || 9));
       state.fcIdx = 0;
       state.fcFlipped = false;
       document.getElementById('flashcardsModal').classList.remove('hidden');
@@ -2237,36 +2307,32 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       }
     }
 
-    function exportAnkiCSV() {
+    async function exportAnkiCSV() {
       const words = Object.values(state.savedWords);
       if (words.length === 0) {
         showToast('ექსპორტისთვის ჯერ მონიშნეთ სიტყვები');
         return;
       }
+      showToast('მზადდება Anki ფაილი სინონიმებით...');
+      await enrichMissingSynonymsForSavedWords();
+
       const escCsv = (val) => `"${String(val || '').replace(/"/g, '""')}"`;
-      const rows = [
-        ['Front', 'Back', 'Georgian_Meaning', 'Georgian_Sentence', 'German_BaseForm', 'Rektion', 'German_Sentence_Highlighted', 'Synonyms'].join(',')
-      ];
-      words.forEach(w => {
+      // No header row so Anki never imports a dummy "Front / Back" card
+      const rows = [];
+      Object.values(state.savedWords).forEach(w => {
         const frontHtml = `<div><b>${escapeHtml(w.georgianMeaning)}</b></div><div style="margin-top:8px;color:#475569;">${escapeHtml(w.sentenceTranslation || '')}</div>`;
         const baseWithRektion = w.rektion
           ? `<b>${escapeHtml(w.baseForm || w.word)}</b> <span style="color:#0369a1;">(${escapeHtml(w.rektion)})</span>`
           : `<b>${escapeHtml(w.baseForm || w.word)}</b>`;
         const highlightedDe = formatHighlightedGermanSentence(w, true);
         const syns = Array.isArray(w.synonyms) && w.synonyms.length > 0
-          ? `<div style="margin-top:8px;font-size:0.9em;color:#475569;"><b>Synonyme:</b> ${escapeHtml(w.synonyms.join(', '))}</div>`
+          ? `<div style="margin-top:10px;font-size:0.9em;color:#475569;"><b>Synonyme:</b> ${escapeHtml(w.synonyms.join(', '))}</div>`
           : '';
         const backHtml = `<div>${baseWithRektion}</div><div style="margin-top:10px;">${highlightedDe}</div>${syns}`;
 
         rows.push([
           escCsv(frontHtml),
-          escCsv(backHtml),
-          escCsv(w.georgianMeaning),
-          escCsv(w.sentenceTranslation),
-          escCsv(w.baseForm || w.word),
-          escCsv(w.rektion),
-          escCsv(highlightedDe),
-          escCsv((w.synonyms || []).join(', '))
+          escCsv(backHtml)
         ].join(','));
       });
       const blob = new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' });

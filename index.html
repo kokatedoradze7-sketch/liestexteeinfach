@@ -466,16 +466,17 @@
         </div>
 
         <!-- Front: Georgian Meaning + Georgian Sentence Context -->
-        <div id="fcFrontView" class="my-auto py-4 text-center space-y-2.5">
+        <div id="fcFrontView" class="my-auto py-4 text-center space-y-3">
           <div id="fcFrontGeorgian" class="text-xl sm:text-2xl font-bold text-slate-900">...</div>
-          <p id="fcFrontSentenceKa" class="text-xs sm:text-sm text-slate-500 leading-relaxed">...</p>
+          <p id="fcFrontSentenceKa" class="text-xs sm:text-sm text-slate-600 leading-relaxed">...</p>
         </div>
 
-        <!-- Back: German Base Form + Article/Rektion + Example German Sentence -->
+        <!-- Back: German Base Form + Rektion + Highlighted German Sentence + Synonyms -->
         <div id="fcBackView" class="hidden my-auto py-3 text-center space-y-2.5 border-t border-slate-100">
-          <div id="fcBackBadges" class="flex items-center justify-center gap-1.5 flex-wrap"></div>
           <div id="fcBackGermanBase" class="text-xl sm:text-2xl font-bold font-serif text-indigo-950">...</div>
-          <p id="fcBackSentenceDe" class="text-xs sm:text-sm font-serif italic text-slate-600 leading-relaxed">...</p>
+          <div id="fcBackRektion" class="hidden text-xs font-semibold text-sky-700 bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1 inline-block"></div>
+          <p id="fcBackSentenceDe" class="text-sm sm:text-base font-serif text-slate-800 leading-relaxed pt-1">...</p>
+          <div id="fcBackSynonyms" class="hidden text-xs text-slate-500 pt-1.5 border-t border-slate-100"></div>
         </div>
       </div>
 
@@ -1445,6 +1446,7 @@ Return ONLY valid JSON (explanations in Georgian):
   "georgianMeaning": "Georgian meaning in context",
   "sentenceTranslation": "natural Georgian translation of full sentence",
   "grammarNote": "short grammar note in Georgian",
+  "synonyms": ["1-3 German synonyms or equivalent expressions"],
   "companionSurface": []
 }`
         : `Analyze "${word}" in this German sentence AND pre-translate all sentences and content words across the whole paragraph in ONE response so subsequent clicks need 0 API calls.
@@ -1460,12 +1462,13 @@ Return ONLY valid JSON (all explanations in natural Georgian):
   "georgianMeaning": "Georgian meaning in this context",
   "sentenceTranslation": "natural Georgian translation of target sentence",
   "grammarNote": "short grammar note in Georgian",
+  "synonyms": ["2-3 German synonyms in base form"],
   "companionSurface": ["companion words in target sentence if separable/preposition, else []"],
   "sentences": [
     {"de": "exact German sentence from paragraph", "ka": "Georgian translation"}
   ],
   "paragraphWords": [
-    {"surface": "word in paragraph", "sentence": "exact German sentence containing this word", "baseForm": "base form", "article": "", "partOfSpeech": "POS in Georgian", "rektion": "", "georgianMeaning": "Georgian meaning", "grammarNote": "short note"}
+    {"surface": "word in paragraph", "sentence": "exact German sentence containing this word", "baseForm": "base form", "article": "", "partOfSpeech": "POS in Georgian", "rektion": "", "georgianMeaning": "Georgian meaning", "synonyms": ["1-2 German synonyms"], "grammarNote": "short note"}
   ]
 }`;
 
@@ -1493,6 +1496,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
         georgianMeaning: parsed.georgianMeaning || '',
         sentenceTranslation: parsed.sentenceTranslation || '',
         grammarNote: parsed.grammarNote || '',
+        synonyms: Array.isArray(parsed.synonyms) ? parsed.synonyms.filter(Boolean).slice(0, 4) : [],
         companionSurface: Array.isArray(parsed.companionSurface) ? parsed.companionSurface : [],
         source: 'gemini'
       };
@@ -1536,6 +1540,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
             georgianMeaning: pw.georgianMeaning,
             sentenceTranslation: sentMap[hostSentence] || result.sentenceTranslation,
             grammarNote: pw.grammarNote || '',
+            synonyms: Array.isArray(pw.synonyms) ? pw.synonyms.filter(Boolean).slice(0, 4) : [],
             companionSurface: [],
             source: 'gemini-paragraph'
           };
@@ -1999,6 +2004,8 @@ Return ONLY valid JSON (all explanations in natural Georgian):
         sentence: sel.sentence,
         sentenceTranslation: an.sentenceTranslation || '',
         grammarNote: an.grammarNote || '',
+        synonyms: Array.isArray(an.synonyms) ? an.synonyms : [],
+        companionSurface: Array.isArray(an.companionSurface) ? an.companionSurface : [],
         color,
         updatedAt: Date.now()
       };
@@ -2134,23 +2141,76 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       document.getElementById('fcFrontGeorgian').textContent = card.georgianMeaning || '—';
       document.getElementById('fcFrontSentenceKa').textContent = card.sentenceTranslation || '';
 
-      const badges = [];
-      if (card.article) badges.push(`<span class="px-2 py-0.5 rounded-md text-xs font-bold bg-indigo-100 text-indigo-900">${escapeHtml(card.article)}</span>`);
-      if (card.rektion) badges.push(`<span class="px-2 py-0.5 rounded-md text-xs font-semibold bg-sky-100 text-sky-900">${escapeHtml(card.rektion)}</span>`);
-      document.getElementById('fcBackBadges').innerHTML = badges.join('');
+      const baseDisplay = card.baseForm || card.word;
+      document.getElementById('fcBackGermanBase').textContent = baseDisplay;
 
-      document.getElementById('fcBackGermanBase').textContent = card.baseForm || card.word;
-      document.getElementById('fcBackSentenceDe').textContent = card.sentence || '';
+      const rekEl = document.getElementById('fcBackRektion');
+      if (card.rektion) {
+        rekEl.textContent = `მართვა: ${card.rektion}`;
+        rekEl.classList.remove('hidden');
+      } else {
+        rekEl.classList.add('hidden');
+      }
+
+      document.getElementById('fcBackSentenceDe').innerHTML = formatHighlightedGermanSentence(card, false);
+
+      const synEl = document.getElementById('fcBackSynonyms');
+      const syns = Array.isArray(card.synonyms) ? card.synonyms.filter(Boolean) : [];
+      if (syns.length > 0) {
+        synEl.innerHTML = `<span class="font-semibold text-slate-600">Synonyme:</span> ${escapeHtml(syns.join(', '))}`;
+        synEl.classList.remove('hidden');
+      } else {
+        synEl.classList.add('hidden');
+      }
 
       const backView = document.getElementById('fcBackView');
       const sideInd = document.getElementById('fcSideIndicator');
       if (state.fcFlipped) {
         backView.classList.remove('hidden');
-        sideInd.textContent = 'გერმანული ფორმა და კონტექსტი';
+        sideInd.textContent = 'გერმანული ფორმა, წინადადება და სინონიმები';
       } else {
         backView.classList.add('hidden');
         sideInd.textContent = 'ქართული მნიშვნელობა';
       }
+    }
+
+    function formatHighlightedGermanSentence(card, forAnkiHtml = false) {
+      const sentence = card.sentence || '';
+      if (!sentence) return '';
+
+      const boldOpen = forAnkiHtml
+        ? '<b style="color:#1d4ed8;">'
+        : '<strong class="font-bold text-blue-700">';
+      const boldClose = forAnkiHtml ? '</b>' : '</strong>';
+
+      if (card.isPhrase && card.word) {
+        const escapedPhrase = card.word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const re = new RegExp(`(${escapedPhrase})`, 'i');
+        if (re.test(sentence)) {
+          return escapeHtml(sentence).replace(re, `${boldOpen}$1${boldClose}`);
+        }
+      }
+
+      const targets = new Set([normalizeGerman(card.word)]);
+      if (Array.isArray(card.companionSurface)) {
+        card.companionSurface.forEach(c => {
+          const n = normalizeGerman(c);
+          if (n) targets.add(n);
+        });
+      }
+      if (card.rektion) {
+        const prepMatch = card.rektion.match(/\b(an|auf|aus|bei|für|gegen|in|mit|nach|über|um|unter|von|vor|zu)\b/i);
+        if (prepMatch) targets.add(prepMatch[1].toLowerCase());
+      }
+
+      const tokens = tokenizeGermanSentence(sentence);
+      return tokens.map(tok => {
+        if (tok.type === 'sep') return escapeHtml(tok.text);
+        if (targets.has(normalizeGerman(tok.text))) {
+          return `${boldOpen}${escapeHtml(tok.text)}${boldClose}`;
+        }
+        return escapeHtml(tok.text);
+      }).join('');
     }
 
     function flipFlashcard() {
@@ -2185,17 +2245,28 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       }
       const escCsv = (val) => `"${String(val || '').replace(/"/g, '""')}"`;
       const rows = [
-        ['Georgian_Meaning', 'German_BaseForm', 'Article', 'Rektion', 'German_Sentence', 'Georgian_Sentence', 'Status'].join(',')
+        ['Front', 'Back', 'Georgian_Meaning', 'Georgian_Sentence', 'German_BaseForm', 'Rektion', 'German_Sentence_Highlighted', 'Synonyms'].join(',')
       ];
       words.forEach(w => {
+        const frontHtml = `<div><b>${escapeHtml(w.georgianMeaning)}</b></div><div style="margin-top:8px;color:#475569;">${escapeHtml(w.sentenceTranslation || '')}</div>`;
+        const baseWithRektion = w.rektion
+          ? `<b>${escapeHtml(w.baseForm || w.word)}</b> <span style="color:#0369a1;">(${escapeHtml(w.rektion)})</span>`
+          : `<b>${escapeHtml(w.baseForm || w.word)}</b>`;
+        const highlightedDe = formatHighlightedGermanSentence(w, true);
+        const syns = Array.isArray(w.synonyms) && w.synonyms.length > 0
+          ? `<div style="margin-top:8px;font-size:0.9em;color:#475569;"><b>Synonyme:</b> ${escapeHtml(w.synonyms.join(', '))}</div>`
+          : '';
+        const backHtml = `<div>${baseWithRektion}</div><div style="margin-top:10px;">${highlightedDe}</div>${syns}`;
+
         rows.push([
+          escCsv(frontHtml),
+          escCsv(backHtml),
           escCsv(w.georgianMeaning),
-          escCsv(w.baseForm || w.word),
-          escCsv(w.article),
-          escCsv(w.rektion),
-          escCsv(w.sentence),
           escCsv(w.sentenceTranslation),
-          escCsv(w.color)
+          escCsv(w.baseForm || w.word),
+          escCsv(w.rektion),
+          escCsv(highlightedDe),
+          escCsv((w.synonyms || []).join(', '))
         ].join(','));
       });
       const blob = new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' });

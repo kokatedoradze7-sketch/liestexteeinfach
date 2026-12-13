@@ -1047,8 +1047,9 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
           const trimmed = current.trim();
           const isEndOfText = j >= text.length;
           const followedBySpaceOrNewline = /\s/.test(nextChar);
+          const followedByUpperWord = /^[A-ZÄÖÜ]/.test(nextChar) && !/\b(Dr|Prof|Mr|Mrs|St|Nr|Abs|Art|usw|z\.B|d\.h|u\.a|etc|bzw|ca|S|Mio|Mrd)\.$/i.test(trimmed);
 
-          if ((isEndOfText || followedBySpaceOrNewline) && !abbrevs.test(trimmed)) {
+          if ((isEndOfText || followedBySpaceOrNewline || followedByUpperWord) && !abbrevs.test(trimmed)) {
             sentences.push({ text: trimmed, start: startOffset, end: i + 1 });
             current = '';
             while (j < text.length && /\s/.test(text[j])) j++;
@@ -1300,21 +1301,49 @@ Respond strictly in valid JSON with these exact keys (all explanations in natura
   "companionSurface": ["array of surface companion words in the same sentence if separable prefix or governed preposition, else empty array"]
 }`;
 
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.2,
-            responseMimeType: 'application/json'
-          }
-        })
-      });
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const delays = [1500, 3000];
+      let res = null;
+      let lastError = null;
 
-      if (!res.ok) {
-        throw new Error(`Gemini API HTTP ${res.status}`);
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        try {
+          res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: {
+                temperature: 0.2,
+                responseMimeType: 'application/json'
+              }
+            })
+          });
+
+          if (res.ok) break;
+
+          let errDetail = `HTTP ${res.status}`;
+          try {
+            const errJson = await res.json();
+            if (errJson?.error?.message) errDetail = errJson.error.message;
+          } catch (_) {}
+          lastError = new Error(errDetail);
+          lastError.status = res.status;
+
+          // Retry only on transient rate-limit (429) or server errors (5xx)
+          if ((res.status === 429 || res.status >= 500) && attempt < delays.length) {
+            await new Promise(r => setTimeout(r, delays[attempt]));
+            continue;
+          }
+          throw lastError;
+        } catch (err) {
+          lastError = err;
+          if (attempt < delays.length && (!err.status || err.status === 429 || err.status >= 500)) {
+            await new Promise(r => setTimeout(r, delays[attempt]));
+            continue;
+          }
+          throw lastError;
+        }
       }
 
       const data = await res.json();
@@ -1340,6 +1369,170 @@ Respond strictly in valid JSON with these exact keys (all explanations in natura
         delete state.aiCache[cacheKeys[0]];
       }
       state.aiCache[cacheKey] = result;
+      saveState();
+      return result;
+    }
+
+    let activeFetchController = null;
+
+    async function callGeminiWithFallbackModels(prompt, signal) {
+      const apiKey = (state.geminiKey || '').trim();
+      const models = ['gemini-3-flash-preview', 'gemini-2.5-flash'];
+      let lastError = null;
+
+      for (let mIdx = 0; mIdx < models.length; mIdx++) {
+        const model = models[mIdx];
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const delays = [1000, 2500];
+
+        for (let attempt = 0; attempt <= delays.length; attempt++) {
+          try {
+            const genConfig = {
+              temperature: 0.2,
+              responseMimeType: 'application/json'
+            };
+            if (model.includes('gemini-3') || model.includes('2.5')) {
+              genConfig.thinkingConfig = { thinkingBudget: 0 };
+            }
+
+            const res = await fetch(url, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              signal,
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: genConfig
+              })
+            });
+
+            if (res.ok) {
+              const data = await res.json();
+              const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+              return JSON.parse(rawText);
+            }
+
+            let errDetail = `HTTP ${res.status}`;
+            try {
+              const errJson = await res.json();
+              if (errJson?.error?.message) errDetail = errJson.error.message;
+            } catch (_) {}
+            lastError = new Error(errDetail);
+            lastError.status = res.status;
+
+            // If 404 (model unavailable) or 429 (rate limit), try next model immediately
+            if (res.status === 404 || res.status === 429) {
+              break;
+            }
+            if (res.status >= 500 && attempt < delays.length) {
+              await new Promise(r => setTimeout(r, delays[attempt]));
+              continue;
+            }
+            throw lastError;
+          } catch (err) {
+            if (err.name === 'AbortError') throw err;
+            lastError = err;
+            if (err.status === 404 || err.status === 429) break;
+            if (attempt < delays.length && (!err.status || err.status >= 500)) {
+              await new Promise(r => setTimeout(r, delays[attempt]));
+              continue;
+            }
+            throw lastError;
+          }
+        }
+      }
+      throw lastError || new Error('Gemini API error');
+    }
+
+    async function fetchGeminiAnalysis(word, sentence, isPhrase = false) {
+      const apiKey = (state.geminiKey || '').trim();
+      if (!apiKey) return null;
+
+      const cacheKey = `${normalizeGerman(word)}::${sentence.trim()}`;
+      if (state.aiCache[cacheKey]) {
+        return state.aiCache[cacheKey];
+      }
+
+      if (activeFetchController) {
+        try { activeFetchController.abort(); } catch (_) {}
+      }
+      activeFetchController = new AbortController();
+      const signal = activeFetchController.signal;
+
+      const prompt = isPhrase
+        ? `Analyze the German phrase "${word}" in: "${sentence}".
+Return ONLY valid JSON (explanations in Georgian):
+{
+  "baseForm": "dictionary base form of phrase",
+  "article": "",
+  "partOfSpeech": "ფრაზა / გამოთქმა",
+  "rektion": "case/preposition if any, else empty",
+  "georgianMeaning": "Georgian meaning in context",
+  "sentenceTranslation": "natural Georgian translation of full sentence",
+  "grammarNote": "short grammar note in Georgian",
+  "companionSurface": []
+}`
+        : `Analyze "${word}" in this German sentence AND briefly pre-translate other content words in the same sentence so subsequent clicks need 0 API calls.
+Sentence: "${sentence}"
+Return ONLY valid JSON (explanations in Georgian):
+{
+  "baseForm": "dictionary base form (e.g. 'das Haus', 'ein·kaufen')",
+  "article": "der, die, das, or empty",
+  "partOfSpeech": "part of speech in Georgian",
+  "rektion": "government if any (e.g. 'warten auf + Akkusativ'), else empty",
+  "georgianMeaning": "Georgian meaning in this context",
+  "sentenceTranslation": "natural Georgian translation of full sentence",
+  "grammarNote": "short grammar note in Georgian",
+  "companionSurface": ["companion words in sentence if separable/preposition, else []"],
+  "sentenceWords": [
+    {"surface": "word in sentence", "baseForm": "base form", "article": "", "partOfSpeech": "POS in Georgian", "rektion": "", "georgianMeaning": "Georgian meaning", "grammarNote": "short note"}
+  ]
+}`;
+
+      const parsed = await callGeminiWithFallbackModels(prompt, signal);
+
+      const result = {
+        word,
+        baseForm: parsed.baseForm || word,
+        article: parsed.article || '',
+        partOfSpeech: parsed.partOfSpeech || (isPhrase ? 'ფრაზა' : ''),
+        rektion: parsed.rektion || '',
+        georgianMeaning: parsed.georgianMeaning || '',
+        sentenceTranslation: parsed.sentenceTranslation || '',
+        grammarNote: parsed.grammarNote || '',
+        companionSurface: Array.isArray(parsed.companionSurface) ? parsed.companionSurface : [],
+        source: 'gemini'
+      };
+
+      const putCache = (k, val) => {
+        const keys = Object.keys(state.aiCache);
+        if (keys.length >= 800) delete state.aiCache[keys[0]];
+        state.aiCache[k] = val;
+      };
+
+      putCache(cacheKey, result);
+
+      // Pre-cache all other words from the same sentence (saves 80%+ of API quota!)
+      if (!isPhrase && Array.isArray(parsed.sentenceWords)) {
+        parsed.sentenceWords.forEach(sw => {
+          if (!sw || !sw.surface || !sw.georgianMeaning) return;
+          const swKey = `${normalizeGerman(sw.surface)}::${sentence.trim()}`;
+          if (!state.aiCache[swKey]) {
+            putCache(swKey, {
+              word: sw.surface,
+              baseForm: sw.baseForm || sw.surface,
+              article: sw.article || '',
+              partOfSpeech: sw.partOfSpeech || '',
+              rektion: sw.rektion || '',
+              georgianMeaning: sw.georgianMeaning,
+              sentenceTranslation: result.sentenceTranslation,
+              grammarNote: sw.grammarNote || '',
+              companionSurface: [],
+              source: 'gemini-batch'
+            });
+          }
+        });
+      }
+
       saveState();
       return result;
     }
@@ -1527,6 +1720,16 @@ Respond strictly in valid JSON with these exact keys (all explanations in natura
         } catch (err) {
           document.getElementById('popLoadingState').classList.add('hidden');
           console.warn('Gemini enrichment fallback:', err);
+          if (state.activeSelection && state.activeSelection.occId === occId) {
+            const isQuota = err?.status === 429 || String(err?.message || '').toLowerCase().includes('quota');
+            const isBadKey = err?.status === 400 || err?.status === 403 || String(err?.message || '').toLowerCase().includes('api key');
+            const hint = isQuota
+              ? '⏳ Gemini-ის წუთობრივი ლიმიტი ამოიწურა — დაელოდეთ 10 წამს და დააჭირეთ ↻-ს'
+              : isBadKey
+              ? '⚠️ Gemini API გასაღები არასწორია ან ვადაგასულია — შეამოწმეთ „AI-ს ჩართვა“-ში'
+              : `⚠️ AI დროებით მიუწვდომელია (${err?.status || 'შეცდომა'}) — სცადეთ ↻`;
+            document.getElementById('popGeorgianMeaning').textContent = hint;
+          }
         }
       }
     }
@@ -1592,6 +1795,9 @@ Respond strictly in valid JSON with these exact keys (all explanations in natura
           }
         } catch (err) {
           document.getElementById('popLoadingState').classList.add('hidden');
+          if (err?.name !== 'AbortError' && state.activeSelection && state.activeSelection.occId === occId) {
+            document.getElementById('popGeorgianMeaning').textContent = '⚠️ AI დროებით დაკავებულია — სცადეთ ↻';
+          }
         }
       }
     }

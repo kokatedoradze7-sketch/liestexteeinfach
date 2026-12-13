@@ -1159,7 +1159,7 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
           return `<span class="sentence-span" data-s-idx="${sIdx}">${tokenHtml}</span>`;
         }).join(' ');
 
-        return `<p>${sentenceSpans}</p>`;
+        return `<p class="reading-paragraph">${sentenceSpans}</p>`;
       }).join('');
 
       canvas.innerHTML = html;
@@ -1251,126 +1251,28 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
         };
       }
 
-      const isCapitalized = /^[A-ZÄÖÜ]/.test(word);
+      const isCapitalized = /^[A-ZÄÖÜ]/.test(word) && sentenceTokens.find(t => t.type === 'word')?.text !== word;
+      let guessedArticle = '';
+      if (isCapitalized) {
+        if (/(ung|heit|keit|schaft|tät|ion|ik|ur)$/.test(norm)) guessedArticle = 'die';
+        else if (/(chen|lein|ment|um|tum)$/.test(norm)) guessedArticle = 'das';
+        else if (/(ling|ismus|er)$/.test(norm)) guessedArticle = 'der';
+      }
+
       return {
         word,
-        baseForm: word,
-        article: '',
+        baseForm: guessedArticle ? `${guessedArticle} ${word}` : word,
+        article: guessedArticle,
         partOfSpeech: isCapitalized ? 'არსებითი სახელი / სახელი' : 'სიტყვა',
         rektion: '',
-        georgianMeaning: 'დააჭირეთ „✎ შეცვლა“-ს ან ჩართეთ AI',
+        georgianMeaning: state.geminiKey ? 'მუშავდება AI-ით...' : 'დააჭირეთ „✎ შეცვლა“-ს ან ჩართეთ AI',
         sentenceTranslation: sentTranslation,
-        grammarNote: 'სრული AI ანალიზისთვის დააჭირეთ ზედა პანელზე „AI-ს ჩართვა“ და ჩასვით უფასო Gemini API გასაღები.',
+        grammarNote: isCapitalized
+          ? 'გერმანულში ყველა არსებითი სახელი იწყება დიდი ასოთი.'
+          : 'კონტექსტური გრამატიკული გარჩევისთვის დააკავშირეთ Gemini AI.',
         companionSurface: [],
         source: 'fallback'
       };
-    }
-
-    async function fetchGeminiAnalysis(word, sentence, isPhrase = false) {
-      const apiKey = (state.geminiKey || '').trim();
-      if (!apiKey) return null;
-
-      const cacheKey = `${normalizeGerman(word)}::${sentence.trim()}`;
-      if (state.aiCache[cacheKey]) {
-        return state.aiCache[cacheKey];
-      }
-
-      const prompt = isPhrase
-        ? `Analyze the German phrase/expression "${word}" inside this sentence: "${sentence}".
-Respond strictly in valid JSON with these exact keys (all explanations in natural Georgian):
-{
-  "baseForm": "dictionary base form of the German phrase or idiom",
-  "article": "",
-  "partOfSpeech": "ფრაზა / გამოთქმა",
-  "rektion": "grammatical case or preposition pattern if applicable, else empty string",
-  "georgianMeaning": "accurate Georgian translation of the selected phrase in this context",
-  "sentenceTranslation": "natural Georgian translation of the entire German sentence",
-  "grammarNote": "concise grammatical explanation in Georgian",
-  "companionSurface": []
-}`
-        : `Analyze the German word "${word}" inside this sentence: "${sentence}".
-Respond strictly in valid JSON with these exact keys (all explanations in natural Georgian):
-{
-  "baseForm": "dictionary base form (with article for nouns, e.g. 'das Haus', or '·' for separable verbs, e.g. 'ein·kaufen')",
-  "article": "der, die, das, or empty string",
-  "partOfSpeech": "part of speech in Georgian (e.g. არსებითი სახელი, ზმნა, ზედსართავი სახელი)",
-  "rektion": "verb/preposition government if applicable (e.g. 'warten auf + Akkusativ'), else empty string",
-  "georgianMeaning": "concise, natural Georgian translation in this exact sentence context",
-  "sentenceTranslation": "natural Georgian translation of the entire German sentence",
-  "grammarNote": "short, clear grammatical explanation in Georgian (case, tense, separable prefix, etc.)",
-  "companionSurface": ["array of surface companion words in the same sentence if separable prefix or governed preposition, else empty array"]
-}`;
-
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const delays = [1500, 3000];
-      let res = null;
-      let lastError = null;
-
-      for (let attempt = 0; attempt <= delays.length; attempt++) {
-        try {
-          res = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: {
-                temperature: 0.2,
-                responseMimeType: 'application/json'
-              }
-            })
-          });
-
-          if (res.ok) break;
-
-          let errDetail = `HTTP ${res.status}`;
-          try {
-            const errJson = await res.json();
-            if (errJson?.error?.message) errDetail = errJson.error.message;
-          } catch (_) {}
-          lastError = new Error(errDetail);
-          lastError.status = res.status;
-
-          // Retry only on transient rate-limit (429) or server errors (5xx)
-          if ((res.status === 429 || res.status >= 500) && attempt < delays.length) {
-            await new Promise(r => setTimeout(r, delays[attempt]));
-            continue;
-          }
-          throw lastError;
-        } catch (err) {
-          lastError = err;
-          if (attempt < delays.length && (!err.status || err.status === 429 || err.status >= 500)) {
-            await new Promise(r => setTimeout(r, delays[attempt]));
-            continue;
-          }
-          throw lastError;
-        }
-      }
-
-      const data = await res.json();
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-      const parsed = JSON.parse(rawText);
-
-      const result = {
-        word,
-        baseForm: parsed.baseForm || word,
-        article: parsed.article || '',
-        partOfSpeech: parsed.partOfSpeech || (isPhrase ? 'ფრაზა' : ''),
-        rektion: parsed.rektion || '',
-        georgianMeaning: parsed.georgianMeaning || '',
-        sentenceTranslation: parsed.sentenceTranslation || '',
-        grammarNote: parsed.grammarNote || '',
-        companionSurface: Array.isArray(parsed.companionSurface) ? parsed.companionSurface : [],
-        source: 'gemini'
-      };
-
-      // Keep cache bounded under 500 entries
-      const cacheKeys = Object.keys(state.aiCache);
-      if (cacheKeys.length >= 500) {
-        delete state.aiCache[cacheKeys[0]];
-      }
-      state.aiCache[cacheKey] = result;
-      saveState();
-      return result;
     }
 
     let activeFetchController = null;
@@ -1419,7 +1321,6 @@ Respond strictly in valid JSON with these exact keys (all explanations in natura
             lastError = new Error(errDetail);
             lastError.status = res.status;
 
-            // If 404 (model unavailable) or 429 (rate limit), try next model immediately
             if (res.status === 404 || res.status === 429) {
               break;
             }
@@ -1443,20 +1344,36 @@ Respond strictly in valid JSON with these exact keys (all explanations in natura
       throw lastError || new Error('Gemini API error');
     }
 
-    async function fetchGeminiAnalysis(word, sentence, isPhrase = false) {
+    async function fetchGeminiAnalysis(word, sentence, isPhrase = false, paragraphText = '') {
       const apiKey = (state.geminiKey || '').trim();
-      if (!apiKey) return null;
-
       const cacheKey = `${normalizeGerman(word)}::${sentence.trim()}`;
+
+      // 1. Check local browser cache first (0 API calls)
       if (state.aiCache[cacheKey]) {
         return state.aiCache[cacheKey];
       }
+
+      // 2. Check Shared Community Cache in Firestore (0 API calls if any user translated it before!)
+      if (typeof window.lookupSharedLexicon === 'function') {
+        try {
+          const sharedHit = await window.lookupSharedLexicon(word, sentence, isPhrase);
+          if (sharedHit) {
+            state.aiCache[cacheKey] = sharedHit;
+            saveState();
+            return sharedHit;
+          }
+        } catch (_) {}
+      }
+
+      if (!apiKey) return null;
 
       if (activeFetchController) {
         try { activeFetchController.abort(); } catch (_) {}
       }
       activeFetchController = new AbortController();
       const signal = activeFetchController.signal;
+
+      const trimmedParagraph = (paragraphText || sentence).trim().slice(0, 1400);
 
       const prompt = isPhrase
         ? `Analyze the German phrase "${word}" in: "${sentence}".
@@ -1471,20 +1388,25 @@ Return ONLY valid JSON (explanations in Georgian):
   "grammarNote": "short grammar note in Georgian",
   "companionSurface": []
 }`
-        : `Analyze "${word}" in this German sentence AND briefly pre-translate other content words in the same sentence so subsequent clicks need 0 API calls.
-Sentence: "${sentence}"
-Return ONLY valid JSON (explanations in Georgian):
+        : `Analyze "${word}" in this German sentence AND pre-translate all sentences and content words across the whole paragraph in ONE response so subsequent clicks need 0 API calls.
+Target word: "${word}"
+Target sentence: "${sentence}"
+Paragraph context: "${trimmedParagraph}"
+Return ONLY valid JSON (all explanations in natural Georgian):
 {
   "baseForm": "dictionary base form (e.g. 'das Haus', 'ein·kaufen')",
   "article": "der, die, das, or empty",
   "partOfSpeech": "part of speech in Georgian",
   "rektion": "government if any (e.g. 'warten auf + Akkusativ'), else empty",
   "georgianMeaning": "Georgian meaning in this context",
-  "sentenceTranslation": "natural Georgian translation of full sentence",
+  "sentenceTranslation": "natural Georgian translation of target sentence",
   "grammarNote": "short grammar note in Georgian",
-  "companionSurface": ["companion words in sentence if separable/preposition, else []"],
-  "sentenceWords": [
-    {"surface": "word in sentence", "baseForm": "base form", "article": "", "partOfSpeech": "POS in Georgian", "rektion": "", "georgianMeaning": "Georgian meaning", "grammarNote": "short note"}
+  "companionSurface": ["companion words in target sentence if separable/preposition, else []"],
+  "sentences": [
+    {"de": "exact German sentence from paragraph", "ka": "Georgian translation"}
+  ],
+  "paragraphWords": [
+    {"surface": "word in paragraph", "sentence": "exact German sentence containing this word", "baseForm": "base form", "article": "", "partOfSpeech": "POS in Georgian", "rektion": "", "georgianMeaning": "Georgian meaning", "grammarNote": "short note"}
   ]
 }`;
 
@@ -1505,35 +1427,51 @@ Return ONLY valid JSON (explanations in Georgian):
 
       const putCache = (k, val) => {
         const keys = Object.keys(state.aiCache);
-        if (keys.length >= 800) delete state.aiCache[keys[0]];
+        if (keys.length >= 1200) delete state.aiCache[keys[0]];
         state.aiCache[k] = val;
       };
 
       putCache(cacheKey, result);
 
-      // Pre-cache all other words from the same sentence (saves 80%+ of API quota!)
-      if (!isPhrase && Array.isArray(parsed.sentenceWords)) {
-        parsed.sentenceWords.forEach(sw => {
-          if (!sw || !sw.surface || !sw.georgianMeaning) return;
-          const swKey = `${normalizeGerman(sw.surface)}::${sentence.trim()}`;
-          if (!state.aiCache[swKey]) {
-            putCache(swKey, {
-              word: sw.surface,
-              baseForm: sw.baseForm || sw.surface,
-              article: sw.article || '',
-              partOfSpeech: sw.partOfSpeech || '',
-              rektion: sw.rektion || '',
-              georgianMeaning: sw.georgianMeaning,
-              sentenceTranslation: result.sentenceTranslation,
-              grammarNote: sw.grammarNote || '',
+      const sentMap = {};
+      if (Array.isArray(parsed.sentences)) {
+        parsed.sentences.forEach(s => {
+          if (s && s.de && s.ka) sentMap[s.de.trim()] = s.ka.trim();
+        });
+      }
+
+      const newlyCachedEntries = [result];
+
+      if (!isPhrase && Array.isArray(parsed.paragraphWords)) {
+        parsed.paragraphWords.forEach(pw => {
+          if (!pw || !pw.surface || !pw.georgianMeaning) return;
+          const hostSentence = (pw.sentence || sentence).trim();
+          const pwKey = `${normalizeGerman(pw.surface)}::${hostSentence}`;
+          if (!state.aiCache[pwKey]) {
+            const entry = {
+              word: pw.surface,
+              baseForm: pw.baseForm || pw.surface,
+              article: pw.article || '',
+              partOfSpeech: pw.partOfSpeech || '',
+              rektion: pw.rektion || '',
+              georgianMeaning: pw.georgianMeaning,
+              sentenceTranslation: sentMap[hostSentence] || result.sentenceTranslation,
+              grammarNote: pw.grammarNote || '',
               companionSurface: [],
-              source: 'gemini-batch'
-            });
+              source: 'gemini-paragraph'
+            };
+            putCache(pwKey, entry);
+            newlyCachedEntries.push({ ...entry, _hostSentence: hostSentence });
           }
         });
       }
 
       saveState();
+
+      if (typeof window.saveToSharedLexicon === 'function') {
+        window.saveToSharedLexicon(newlyCachedEntries, sentence, isPhrase).catch(() => {});
+      }
+
       return result;
     }
 
@@ -1698,38 +1636,40 @@ Return ONLY valid JSON (explanations in Georgian):
       highlightCompanionTokens(sIdx, tIdx, localAnalysis.companionSurface);
       positionPopoverNearRect(tokenEl.getBoundingClientRect());
 
-      if (state.geminiKey) {
-        const cacheKey = `${normalizeGerman(word)}::${sentence.trim()}`;
-        if (forceAiRefresh) {
-          delete state.aiCache[cacheKey];
+      const paraEl = tokenEl.closest('.reading-paragraph');
+      const paragraphText = paraEl ? paraEl.textContent.trim() : sentence;
+      const cacheKey = `${normalizeGerman(word)}::${sentence.trim()}`;
+
+      if (forceAiRefresh) {
+        delete state.aiCache[cacheKey];
+      }
+      if (!state.aiCache[cacheKey] && state.geminiKey) {
+        document.getElementById('popLoadingState').classList.remove('hidden');
+      }
+
+      try {
+        const aiAnalysis = await fetchGeminiAnalysis(word, sentence, false, paragraphText);
+        if (aiAnalysis && state.activeSelection && state.activeSelection.occId === occId) {
+          state.currentAnalysis = aiAnalysis;
+          renderPopoverContent(aiAnalysis, state.savedWords[occId]);
+          clearActiveWordHighlights();
+          tokenEl.classList.add('word-active-primary');
+          if (sentSpan) sentSpan.classList.add('sentence-active');
+          highlightCompanionTokens(sIdx, tIdx, aiAnalysis.companionSurface);
+          positionPopoverNearRect(tokenEl.getBoundingClientRect());
         }
-        if (!state.aiCache[cacheKey]) {
-          document.getElementById('popLoadingState').classList.remove('hidden');
-        }
-        try {
-          const aiAnalysis = await fetchGeminiAnalysis(word, sentence, false);
-          if (aiAnalysis && state.activeSelection && state.activeSelection.occId === occId) {
-            state.currentAnalysis = aiAnalysis;
-            renderPopoverContent(aiAnalysis, state.savedWords[occId]);
-            clearActiveWordHighlights();
-            tokenEl.classList.add('word-active-primary');
-            if (sentSpan) sentSpan.classList.add('sentence-active');
-            highlightCompanionTokens(sIdx, tIdx, aiAnalysis.companionSurface);
-            positionPopoverNearRect(tokenEl.getBoundingClientRect());
-          }
-        } catch (err) {
-          document.getElementById('popLoadingState').classList.add('hidden');
-          console.warn('Gemini enrichment fallback:', err);
-          if (state.activeSelection && state.activeSelection.occId === occId) {
-            const isQuota = err?.status === 429 || String(err?.message || '').toLowerCase().includes('quota');
-            const isBadKey = err?.status === 400 || err?.status === 403 || String(err?.message || '').toLowerCase().includes('api key');
-            const hint = isQuota
-              ? '⏳ Gemini-ის წუთობრივი ლიმიტი ამოიწურა — დაელოდეთ 10 წამს და დააჭირეთ ↻-ს'
-              : isBadKey
-              ? '⚠️ Gemini API გასაღები არასწორია ან ვადაგასულია — შეამოწმეთ „AI-ს ჩართვა“-ში'
-              : `⚠️ AI დროებით მიუწვდომელია (${err?.status || 'შეცდომა'}) — სცადეთ ↻`;
-            document.getElementById('popGeorgianMeaning').textContent = hint;
-          }
+      } catch (err) {
+        document.getElementById('popLoadingState').classList.add('hidden');
+        console.warn('Gemini enrichment fallback:', err);
+        if (state.activeSelection && state.activeSelection.occId === occId && state.geminiKey) {
+          const isQuota = err?.status === 429 || String(err?.message || '').toLowerCase().includes('quota');
+          const isBadKey = err?.status === 400 || err?.status === 403 || String(err?.message || '').toLowerCase().includes('api key');
+          const hint = isQuota
+            ? '⏳ Gemini-ის წუთობრივი ლიმიტი ამოიწურა — დაელოდეთ 10 წამს და დააჭირეთ ↻-ს'
+            : isBadKey
+            ? '⚠️ Gemini API გასაღები არასწორია ან ვადაგასულია — შეამოწმეთ „AI-ს ჩართვა“-ში'
+            : `⚠️ AI დროებით მიუწვდომელია (${err?.status || 'შეცდომა'}) — სცადეთ ↻`;
+          document.getElementById('popGeorgianMeaning').textContent = hint;
         }
       }
     }
@@ -1786,18 +1726,18 @@ Return ONLY valid JSON (explanations in Georgian):
 
       if (state.geminiKey) {
         document.getElementById('popLoadingState').classList.remove('hidden');
-        try {
-          const aiAnalysis = await fetchGeminiAnalysis(phraseText, sentence, true);
-          if (aiAnalysis && state.activeSelection && state.activeSelection.occId === occId) {
-            state.currentAnalysis = aiAnalysis;
-            renderPopoverContent(aiAnalysis, state.savedWords[occId]);
-            positionPopoverNearRect(rangeRect);
-          }
-        } catch (err) {
-          document.getElementById('popLoadingState').classList.add('hidden');
-          if (err?.name !== 'AbortError' && state.activeSelection && state.activeSelection.occId === occId) {
-            document.getElementById('popGeorgianMeaning').textContent = '⚠️ AI დროებით დაკავებულია — სცადეთ ↻';
-          }
+      }
+      try {
+        const aiAnalysis = await fetchGeminiAnalysis(phraseText, sentence, true, sentence);
+        if (aiAnalysis && state.activeSelection && state.activeSelection.occId === occId) {
+          state.currentAnalysis = aiAnalysis;
+          renderPopoverContent(aiAnalysis, state.savedWords[occId]);
+          positionPopoverNearRect(rangeRect);
+        }
+      } catch (err) {
+        document.getElementById('popLoadingState').classList.add('hidden');
+        if (err?.name !== 'AbortError' && state.activeSelection && state.activeSelection.occId === occId && state.geminiKey) {
+          document.getElementById('popGeorgianMeaning').textContent = '⚠️ AI დროებით დაკავებულია — სცადეთ ↻';
         }
       }
     }
@@ -2929,6 +2869,62 @@ Return ONLY valid JSON (explanations in Georgian):
       } catch (err) {
         console.error('Sign-out error:', err);
       }
+    };
+
+    // Shared Community Lexicon Cache (saves API quota across all users)
+    function buildSharedDocId(word, sentence, isPhrase) {
+      const raw = `${isPhrase ? 'p' : 'w'}_${normalizeGerman(word)}_${sentence.trim().slice(0, 120)}`;
+      let hash = 0;
+      for (let i = 0; i < raw.length; i++) {
+        hash = ((hash << 5) - hash + raw.charCodeAt(i)) | 0;
+      }
+      const slug = normalizeGerman(word).replace(/[^a-z0-9äöüß]/gi, '').slice(0, 24) || 'item';
+      return `${slug}_${Math.abs(hash).toString(36)}`;
+    }
+
+    window.lookupSharedLexicon = async function (word, sentence, isPhrase = false) {
+      if (!cloud.enabled || !cloud.db) return null;
+      const docId = buildSharedDocId(word, sentence, isPhrase);
+      const ref = doc(cloud.db, 'sharedLexicon', docId);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) return null;
+      const d = snap.data();
+      if (!d || !d.georgianMeaning) return null;
+      return {
+        word: d.word || word,
+        baseForm: d.baseForm || word,
+        article: d.article || '',
+        partOfSpeech: d.partOfSpeech || '',
+        rektion: d.rektion || '',
+        georgianMeaning: d.georgianMeaning,
+        sentenceTranslation: d.sentenceTranslation || '',
+        grammarNote: d.grammarNote || '',
+        companionSurface: Array.isArray(d.companionSurface) ? d.companionSurface : [],
+        source: 'shared-cache'
+      };
+    };
+
+    window.saveToSharedLexicon = async function (entries, defaultSentence, isPhrase = false) {
+      if (!cloud.enabled || !cloud.db || !cloud.user || !Array.isArray(entries)) return;
+      const batchSlice = entries.slice(0, 25);
+      await Promise.all(batchSlice.map(async (item) => {
+        if (!item || !item.word || !item.georgianMeaning) return;
+        const hostSent = item._hostSentence || defaultSentence || '';
+        const docId = buildSharedDocId(item.word, hostSent, isPhrase);
+        const ref = doc(cloud.db, 'sharedLexicon', docId);
+        await setDoc(ref, {
+          word: String(item.word).slice(0, 120),
+          baseForm: String(item.baseForm || item.word).slice(0, 160),
+          article: String(item.article || '').slice(0, 16),
+          partOfSpeech: String(item.partOfSpeech || '').slice(0, 80),
+          rektion: String(item.rektion || '').slice(0, 120),
+          georgianMeaning: String(item.georgianMeaning).slice(0, 400),
+          sentenceTranslation: String(item.sentenceTranslation || '').slice(0, 800),
+          grammarNote: String(item.grammarNote || '').slice(0, 800),
+          companionSurface: Array.isArray(item.companionSurface) ? item.companionSurface.slice(0, 6) : [],
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+      }));
     };
 
     if (isFirebaseConfigured()) {

@@ -343,9 +343,9 @@
   <!-- MODAL: GOOGLE GEMINI API KEY MANAGEMENT                                 -->
   <!-- ======================================================================= -->
   <div id="apiSettingsModal" onclick="if (event.target === this) closeApiModal()" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-3xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden">
       <div class="flex items-center justify-between border-b border-slate-100 px-6 py-4 shrink-0">
-        <h2 class="text-base sm:text-lg font-bold text-slate-900">AI-ის დაკავშირება — Gemini & Groq (არასავალდებულო)</h2>
+        <h2 class="text-base sm:text-lg font-bold text-slate-900">Google Gemini AI-ის დაკავშირება (არასავალდებულო)</h2>
         <button onclick="closeApiModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100" title="დახურვა">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
         </button>
@@ -353,77 +353,49 @@
 
       <div class="p-6 overflow-y-auto space-y-4 text-xs sm:text-sm text-slate-600 leading-relaxed">
         <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-700">
-          <strong>ეს პარამეტრი არასავალდებულოა.</strong> AI-ის გარეშეც მუშაობს Wiktionary + Translate, ხოლო AI გასაღების დამატებით იღებთ კონტექსტურ ქართულ მნიშვნელობას, ზმნის მართვას (<span class="font-mono">Rektion</span>) და გრამატიკულ ახსნას. გასაღებები ინახება მხოლოდ თქვენს ბრაუზერში.
+          <strong>ეს პარამეტრი არასავალდებულოა.</strong> AI-ის გარეშეც მუშაობს Wiktionary + Translate, ხოლო Gemini API გასაღების დამატებით იღებთ კონტექსტურ ქართულ მნიშვნელობას, ზმნის მართვას (<span class="font-mono">Rektion</span>) და გრამატიკულ ახსნას. გასაღებები ინახება მხოლოდ თქვენს ბრაუზერში.
         </div>
 
-        <!-- Side-by-side 2-column setup instructions -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-          <div class="bg-indigo-50/70 border border-indigo-100 rounded-xl p-3.5 text-slate-800 space-y-1">
-            <p class="font-bold text-indigo-950">✨ 1. Google Gemini AI (<span class="font-mono">AIza...</span>)</p>
-            <p><strong>1.</strong> გახსენით <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="font-bold text-indigo-600 underline">aistudio.google.com/apikey</a></p>
-            <p><strong>2.</strong> დააჭირეთ <strong>Create API key</strong> და დააკოპირეთ</p>
-            <p><strong>3.</strong> ჩასვით ქვემოთ (შეგიძლიათ რამდენიმე გასაღები მძიმით)</p>
-          </div>
-
-          <div class="bg-emerald-50/80 border border-emerald-200/80 rounded-xl p-3.5 text-slate-800 space-y-1">
-            <p class="font-bold text-emerald-900">⚡ 2. Groq AI — +14,400 უფასო მოთხოვნა დღეში (<span class="font-mono">gsk_...</span>)</p>
-            <p><strong>1.</strong> გახსენით <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" class="font-bold text-emerald-700 underline">console.groq.com/keys</a> და შედით Google-ით</p>
-            <p><strong>2.</strong> დააჭირეთ <strong>Create API Key</strong> და დააკოპირეთ (<span class="font-mono">gsk_...</span>)</p>
-            <p><strong>3.</strong> მიუწერეთ ქვემოთ ველში მძიმით ან ახალ ხაზზე</p>
-          </div>
+        <div class="bg-indigo-50/70 border border-indigo-100 rounded-xl p-3.5 text-slate-800 space-y-1 text-xs">
+          <p class="font-bold text-indigo-950">✨ Google Gemini AI (<span class="font-mono">AIza...</span>) — დაკავშირების ნაბიჯები:</p>
+          <p><strong>1.</strong> გახსენით <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="font-bold text-indigo-600 underline">Google AI Studio (aistudio.google.com/apikey)</a></p>
+          <p><strong>2.</strong> დააჭირეთ <strong>Create API key</strong> და დააკოპირეთ გასაღები</p>
+          <p><strong>3.</strong> ჩასვით ქვემოთ ველში (შეგიძლიათ ჩასვათ რამდენიმე გასაღები მძიმით — ლიმიტისას ავტომატურად გადაერთვება!)</p>
         </div>
 
         <div>
-          <label for="geminiApiKeyInput" class="block text-xs font-semibold text-slate-700 mb-1">AI API გასაღებები (Gemini <span class="font-mono text-[11px]">AIza...</span> და/ან Groq <span class="font-mono text-[11px]">gsk_...</span>)</label>
-          <textarea id="geminiApiKeyInput" rows="2" placeholder="ჩასვით Gemini (AIza...) ან Groq (gsk_...) გასაღები — ან ორივე ერთად მძიმით გამოყოფილი..." class="w-full px-3.5 py-2 text-xs sm:text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"></textarea>
+          <label for="geminiApiKeyInput" class="block text-xs font-semibold text-slate-700 mb-1">Gemini API გასაღებები (<span class="font-mono text-[11px]">AIza...</span>)</label>
+          <textarea id="geminiApiKeyInput" rows="2" placeholder="ჩასვით ერთი ან რამდენიმე Gemini API გასაღები (AIza...) მძიმით ან ახალ ხაზზე..." class="w-full px-3.5 py-2 text-xs sm:text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"></textarea>
         </div>
 
-        <!-- Live Quota & Usage Meters (Gemini vs Groq) -->
-        <div id="aiQuotaDashboard" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <!-- Gemini Quota Card -->
-          <div class="rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-3 space-y-1.5 text-xs">
+        <!-- Live Gemini Quota & Usage Meter -->
+        <div id="aiQuotaDashboard">
+          <div class="rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-3.5 space-y-2 text-xs">
             <div class="flex items-center justify-between">
-              <span class="font-bold text-indigo-950">✨ Gemini AI</span>
-              <span id="geminiKeyStatusBadge" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-700">არ წერია</span>
+              <span class="font-bold text-indigo-950">✨ Gemini AI — ლიმიტის მაჩვენებელი</span>
+              <span id="geminiKeyStatusBadge" class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-700">არ წერია</span>
             </div>
-            <div class="flex justify-between text-slate-600">
-              <span>წუთში (1 წთ-ში ნახლდება):</span>
-              <strong id="geminiRpmLabel" class="text-slate-900">0 / ~10</strong>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div class="space-y-1">
+                <div class="flex justify-between text-slate-600">
+                  <span>წუთში (1 წთ-ში ნახლდება):</span>
+                  <strong id="geminiRpmLabel" class="text-slate-900">0 / ~10</strong>
+                </div>
+                <div class="w-full h-1.5 bg-indigo-100 rounded-full overflow-hidden">
+                  <div id="geminiRpmBar" class="h-full bg-indigo-600 transition-all" style="width: 0%"></div>
+                </div>
+              </div>
+              <div class="space-y-1">
+                <div class="flex justify-between text-slate-600">
+                  <span>დღეში (24 სთ ლიმიტი):</span>
+                  <strong id="geminiRpdLabel" class="text-slate-900">0 / ~20</strong>
+                </div>
+                <div class="w-full h-1.5 bg-indigo-100 rounded-full overflow-hidden">
+                  <div id="geminiRpdBar" class="h-full bg-indigo-500 transition-all" style="width: 0%"></div>
+                </div>
+              </div>
             </div>
-            <div class="w-full h-1.5 bg-indigo-100 rounded-full overflow-hidden">
-              <div id="geminiRpmBar" class="h-full bg-indigo-600 transition-all" style="width: 0%"></div>
-            </div>
-            <div class="flex justify-between text-slate-600 pt-0.5">
-              <span>დღეში (24 სთ ლიმიტი):</span>
-              <strong id="geminiRpdLabel" class="text-slate-900">0 / ~20</strong>
-            </div>
-            <div class="w-full h-1.5 bg-indigo-100 rounded-full overflow-hidden">
-              <div id="geminiRpdBar" class="h-full bg-indigo-500 transition-all" style="width: 0%"></div>
-            </div>
-            <div id="geminiResetHint" class="text-[10px] text-slate-500">უფასო ლიმიტი: ~10/წთ, ~20–50/დღე</div>
-          </div>
-
-          <!-- Groq Quota Card -->
-          <div class="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3 space-y-1.5 text-xs">
-            <div class="flex items-center justify-between">
-              <span class="font-bold text-emerald-950">⚡ Groq AI</span>
-              <span id="groqKeyStatusBadge" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-700">არ წერია</span>
-            </div>
-            <div class="flex justify-between text-slate-600">
-              <span>წუთში (1 წთ-ში ნახლდება):</span>
-              <strong id="groqRpmLabel" class="text-slate-900">0 / 30</strong>
-            </div>
-            <div class="w-full h-1.5 bg-emerald-100 rounded-full overflow-hidden">
-              <div id="groqRpmBar" class="h-full bg-emerald-600 transition-all" style="width: 0%"></div>
-            </div>
-            <div class="flex justify-between text-slate-600 pt-0.5">
-              <span>დღეში (24 სთ ლიმიტი):</span>
-              <strong id="groqRpdLabel" class="text-slate-900">0 / 14,400</strong>
-            </div>
-            <div class="w-full h-1.5 bg-emerald-100 rounded-full overflow-hidden">
-              <div id="groqRpdBar" class="h-full bg-emerald-500 transition-all" style="width: 0%"></div>
-            </div>
-            <div id="groqResetHint" class="text-[10px] text-slate-500">უფასო ლიმიტი: 30/წთ, 14,400/დღე</div>
+            <div id="geminiResetHint" class="text-[10px] text-slate-500">უფასო ლიმიტი: ~10 მოთხოვნა/წთ, ~20–50 მოთხოვნა/დღე. ლიმიტის ამოწურვისას ავტომატურად ირთვება Wiktionary + Translate.</div>
           </div>
         </div>
 
@@ -1024,7 +996,16 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
         if (rawSaved) state.savedWords = JSON.parse(rawSaved) || {};
 
         const rawCache = localStorage.getItem(KEYS.AI_CACHE);
-        if (rawCache) state.aiCache = JSON.parse(rawCache) || {};
+        if (rawCache) {
+          const parsedCache = JSON.parse(rawCache) || {};
+          // Purge any old Groq entries so inaccurate Groq translations never reappear
+          Object.keys(parsedCache).forEach(k => {
+            if (parsedCache[k] && typeof parsedCache[k] === 'object' && parsedCache[k].source === 'groq') {
+              delete parsedCache[k];
+            }
+          });
+          state.aiCache = parsedCache;
+        }
 
         state.geminiKey = localStorage.getItem(KEYS.GEMINI_KEY) || '';
         state.activeTextUpdatedAt = Number(localStorage.getItem(KEYS.ACTIVE_TEXT_UPDATED_AT) || '0') || 0;
@@ -1329,7 +1310,7 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
         article: guessedArticle,
         partOfSpeech: isCapitalized ? 'არსებითი სახელი / სახელი' : 'სიტყვა',
         rektion: '',
-        georgianMeaning: state.geminiKey ? 'მუშავდება AI-ით...' : 'დააჭირეთ „✎ შეცვლა“-ს ან ჩართეთ AI',
+        georgianMeaning: getConfiguredGeminiKeys().length > 0 ? 'მუშავდება AI-ით...' : 'დააჭირეთ „✎ შეცვლა“-ს ან ჩართეთ AI',
         sentenceTranslation: sentTranslation,
         grammarNote: isCapitalized
           ? 'გერმანულში ყველა არსებითი სახელი იწყება დიდი ასოთი.'
@@ -1346,7 +1327,7 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
       return (state.geminiKey || '')
         .split(/[\s,;]+/)
         .map(k => k.trim())
-        .filter(k => k.length > 15);
+        .filter(k => k.length > 15 && !k.startsWith('gsk_'));
     }
 
     function getTodayDateStr() {
@@ -1357,8 +1338,7 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
       const today = getTodayDateStr();
       const empty = {
         date: today,
-        gemini: { timestamps: [], dailyCount: 0, rateLimitedUntil: 0, lastError: '' },
-        groq: { timestamps: [], dailyCount: 0, rateLimitedUntil: 0, lastError: '' }
+        gemini: { timestamps: [], dailyCount: 0, rateLimitedUntil: 0, lastError: '' }
       };
       try {
         const raw = localStorage.getItem(KEYS.AI_USAGE);
@@ -1366,8 +1346,8 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
         const parsed = JSON.parse(raw);
         if (parsed.date !== today) return empty;
         const now = Date.now();
+        parsed.gemini = parsed.gemini || { timestamps: [], dailyCount: 0, rateLimitedUntil: 0, lastError: '' };
         parsed.gemini.timestamps = (parsed.gemini.timestamps || []).filter(ts => now - ts < 60000);
-        parsed.groq.timestamps = (parsed.groq.timestamps || []).filter(ts => now - ts < 60000);
         return parsed;
       } catch (_) {
         return empty;
@@ -1376,7 +1356,7 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
 
     function recordAiUsage(engine, isRateLimitError = false, errMsg = '') {
       const stats = loadAiUsageStats();
-      const bucket = engine === 'groq' ? stats.groq : stats.gemini;
+      const bucket = stats.gemini;
       const now = Date.now();
       bucket.timestamps = (bucket.timestamps || []).filter(ts => now - ts < 60000);
       bucket.timestamps.push(now);
@@ -1398,65 +1378,39 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
 
     function renderAiQuotaDashboard() {
       const stats = loadAiUsageStats();
-      const keys = getConfiguredGeminiKeys();
-      const hasGemini = keys.some(k => !k.startsWith('gsk_'));
-      const hasGroq = keys.some(k => k.startsWith('gsk_'));
+      const geminiKeys = getConfiguredGeminiKeys();
+      const hasGemini = geminiKeys.length > 0;
       const now = Date.now();
 
-      // Gemini metrics (Free tier: ~10 RPM, ~20 RPD)
       const gRpm = stats.gemini.timestamps.length;
       const gRpd = stats.gemini.dailyCount || 0;
       const gBadge = document.getElementById('geminiKeyStatusBadge');
       if (gBadge) {
         if (!hasGemini) {
           gBadge.textContent = 'არ წერია';
-          gBadge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-700';
+          gBadge.className = 'px-2 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-700';
         } else if (stats.gemini.rateLimitedUntil > now) {
           const sec = Math.ceil((stats.gemini.rateLimitedUntil - now) / 1000);
           gBadge.textContent = `ლიმიტი (${sec}წმ)`;
-          gBadge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800';
-        } else if (gRpd >= 20) {
+          gBadge.className = 'px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800';
+        } else if (gRpd >= 20 * geminiKeys.length) {
           gBadge.textContent = 'დღიური ლიმიტი';
-          gBadge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900';
+          gBadge.className = 'px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900';
         } else {
-          gBadge.textContent = 'მზადაა ✓';
-          gBadge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800';
+          gBadge.textContent = `მზადაა ✓ (${geminiKeys.length} გასაღები)`;
+          gBadge.className = 'px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800';
         }
       }
       const gRpmEl = document.getElementById('geminiRpmLabel');
       const gRpdEl = document.getElementById('geminiRpdLabel');
       const gRpmBar = document.getElementById('geminiRpmBar');
       const gRpdBar = document.getElementById('geminiRpdBar');
-      if (gRpmEl) gRpmEl.textContent = `${gRpm} / ~10`;
-      if (gRpdEl) gRpdEl.textContent = `${gRpd} / ~20`;
-      if (gRpmBar) gRpmBar.style.width = `${Math.min(100, (gRpm / 10) * 100)}%`;
-      if (gRpdBar) gRpdBar.style.width = `${Math.min(100, (gRpd / 20) * 100)}%`;
-
-      // Groq metrics (Free tier: 30 RPM, 14,400 RPD)
-      const qRpm = stats.groq.timestamps.length;
-      const qRpd = stats.groq.dailyCount || 0;
-      const qBadge = document.getElementById('groqKeyStatusBadge');
-      if (qBadge) {
-        if (!hasGroq) {
-          qBadge.textContent = 'არ წერია';
-          qBadge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-700';
-        } else if (stats.groq.rateLimitedUntil > now) {
-          const sec = Math.ceil((stats.groq.rateLimitedUntil - now) / 1000);
-          qBadge.textContent = `ლიმიტი (${sec}წმ)`;
-          qBadge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800';
-        } else {
-          qBadge.textContent = 'მზადაა ✓';
-          qBadge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800';
-        }
-      }
-      const qRpmEl = document.getElementById('groqRpmLabel');
-      const qRpdEl = document.getElementById('groqRpdLabel');
-      const qRpmBar = document.getElementById('groqRpmBar');
-      const qRpdBar = document.getElementById('groqRpdBar');
-      if (qRpmEl) qRpmEl.textContent = `${qRpm} / 30`;
-      if (qRpdEl) qRpdEl.textContent = `${qRpd.toLocaleString()} / 14,400`;
-      if (qRpmBar) qRpmBar.style.width = `${Math.min(100, (qRpm / 30) * 100)}%`;
-      if (qRpdBar) qRpdBar.style.width = `${Math.min(100, (qRpd / 14400) * 100)}%`;
+      const maxRpm = Math.max(10, 10 * geminiKeys.length);
+      const maxRpd = Math.max(20, 20 * geminiKeys.length);
+      if (gRpmEl) gRpmEl.textContent = `${gRpm} / ~${maxRpm}`;
+      if (gRpdEl) gRpdEl.textContent = `${gRpd} / ~${maxRpd}`;
+      if (gRpmBar) gRpmBar.style.width = `${Math.min(100, (gRpm / maxRpm) * 100)}%`;
+      if (gRpdBar) gRpdBar.style.width = `${Math.min(100, (gRpd / maxRpd) * 100)}%`;
     }
 
     function getBestSavedSentenceTranslation(sentence) {
@@ -1488,7 +1442,7 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
       const exactKey = `${normW}::${cleanS}`;
       const existingSentKa = getBestSavedSentenceTranslation(cleanS);
 
-      if (state.aiCache[exactKey] && state.aiCache[exactKey].source !== 'free-translate') {
+      if (state.aiCache[exactKey] && state.aiCache[exactKey].source !== 'free-translate' && state.aiCache[exactKey].source !== 'groq') {
         const hit = { ...state.aiCache[exactKey] };
         if (existingSentKa) {
           hit.sentenceTranslation = existingSentKa;
@@ -1498,7 +1452,7 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
 
       // Paragraph-level word fallback: NEVER inherit another sentence's translation!
       const paraFallbackKey = `${normW}::__para__`;
-      if (state.aiCache[paraFallbackKey] && state.aiCache[paraFallbackKey].source !== 'free-translate') {
+      if (state.aiCache[paraFallbackKey] && state.aiCache[paraFallbackKey].source !== 'free-translate' && state.aiCache[paraFallbackKey].source !== 'groq') {
         const hit = state.aiCache[paraFallbackKey];
         return { ...hit, sentenceTranslation: existingSentKa };
       }
@@ -1636,50 +1590,11 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
       if (updated) saveState();
     }
 
-    let cachedGroqModelsByKey = {};
-    async function resolveActiveGroqModels(gKey, signal) {
-      if (Array.isArray(cachedGroqModelsByKey[gKey]) && cachedGroqModelsByKey[gKey].length > 0) {
-        return cachedGroqModelsByKey[gKey];
-      }
-      const fallbackList = ['llama-3.1-8b-instant', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3-32b', 'gemma2-9b-it'];
-      try {
-        const res = await fetch('https://api.groq.com/openai/v1/models', {
-          headers: { 'Authorization': `Bearer ${gKey}` },
-          signal
-        });
-        if (!res.ok) return fallbackList;
-        const data = await res.json();
-        const ids = (data.data || [])
-          .map(m => m.id)
-          .filter(id => id && !/whisper|guard|tts|embed|vision|orpheus|playai|distil/i.test(id));
-        if (ids.length > 0) {
-          ids.sort((a, b) => {
-            const rank = s => {
-              if (/70b|120b|llama-3\.3|llama-3\.1/i.test(s)) return 0;
-              if (/qwen|gpt-oss|gemma|mixtral/i.test(s)) return 1;
-              return 2;
-            };
-            return rank(a) - rank(b);
-          });
-          cachedGroqModelsByKey[gKey] = ids.slice(0, 5);
-          return cachedGroqModelsByKey[gKey];
-        }
-      } catch (err) {
-        if (err && err.name === 'AbortError') throw err;
-      }
-      return fallbackList;
-    }
-
     async function callGeminiWithFallbackModels(prompt, signal) {
-      const allKeys = getConfiguredGeminiKeys();
-      if (allKeys.length === 0) throw new Error('No API key');
-
-      const groqKeys = allKeys.filter(k => k.startsWith('gsk_'));
-      const geminiKeys = allKeys.filter(k => !k.startsWith('gsk_'));
+      const geminiKeys = getConfiguredGeminiKeys();
+      if (geminiKeys.length === 0) throw new Error('No Gemini API key');
 
       let lastError = null;
-
-      // 1. Try Gemini keys & models FIRST (much better natural Georgian!)
       const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-3-flash-preview'];
 
       for (let kOffset = 0; kOffset < geminiKeys.length; kOffset++) {
@@ -1739,60 +1654,7 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
         }
       }
 
-      // 2. Fallback to Groq if Gemini quota is exhausted (Groq analyzes German grammar + Google Translate polishes Georgian!)
-      for (const gKey of groqKeys) {
-        const groqModels = await resolveActiveGroqModels(gKey, signal);
-        for (const gModel of groqModels) {
-          try {
-            const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${gKey}`
-              },
-              signal,
-              body: JSON.stringify({
-                model: gModel,
-                temperature: 0.1,
-                response_format: { type: 'json_object' },
-                messages: [
-                  {
-                    role: 'system',
-                    content: 'You are a German linguistics expert. Reply ONLY with valid JSON. For "partOfSpeech" use ONLY standard German grammatical terms: Substantiv, Verb, Adjektiv, Adverb, Präposition, Konjunktion, Pronomen, Artikel, Partikel, or Phrase.'
-                  },
-                  { role: 'user', content: prompt }
-                ]
-              })
-            });
-            if (res.ok) {
-              const data = await res.json();
-              const rawText = (data?.choices?.[0]?.message?.content || '{}')
-                .replace(/^```json\s*/i, '')
-                .replace(/```\s*$/i, '')
-                .trim();
-              const parsedObj = JSON.parse(rawText);
-              parsedObj._engine = 'groq';
-              recordAiUsage('groq', false);
-              return parsedObj;
-            }
-            let gErr = `Groq HTTP ${res.status}`;
-            try {
-              const ej = await res.json();
-              if (ej?.error?.message) gErr = `Groq: ${ej.error.message}`;
-            } catch (_) {}
-            recordAiUsage('groq', res.status === 429, gErr);
-            if (!lastError) {
-              lastError = new Error(gErr);
-              lastError.status = res.status;
-            }
-          } catch (err) {
-            if (err.name === 'AbortError') throw err;
-            if (!lastError) lastError = new Error(`Groq: ${err.message || 'parse error'}`);
-          }
-        }
-      }
-
-      throw lastError || new Error('AI limit');
+      throw lastError || new Error('Gemini limit');
     }
 
     function normalizeGeorgianPos(rawPos) {
@@ -1891,7 +1753,7 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
     }
 
     async function fetchGeminiAnalysis(word, sentence, isPhrase = false, paragraphText = '') {
-      const keys = getConfiguredGeminiKeys();
+      const geminiKeys = getConfiguredGeminiKeys();
       const cleanSent = cleanSentenceKey(sentence);
       const cacheKey = `${normalizeGerman(word)}::${cleanSent}`;
 
@@ -1909,7 +1771,7 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
       if (typeof window.lookupSharedLexicon === 'function') {
         try {
           const sharedHit = await window.lookupSharedLexicon(word, cleanSent, isPhrase);
-          if (sharedHit) {
+          if (sharedHit && sharedHit.source !== 'groq') {
             if (existingSentKa) sharedHit.sentenceTranslation = existingSentKa;
             else if (sharedHit.sentenceTranslation) {
               state.aiCache[`__sent__::${cleanSent}`] = sharedHit.sentenceTranslation;
@@ -1927,16 +1789,12 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
       activeFetchController = new AbortController();
       const signal = activeFetchController.signal;
 
-      if (keys.length === 0) {
-        return await fetchFreeFallbackTranslation(word, cleanSent, isPhrase, 'AI გასაღები არ წერია');
+      if (geminiKeys.length === 0) {
+        return await fetchFreeFallbackTranslation(word, cleanSent, isPhrase, 'Gemini გასაღები არ წერია');
       }
 
-      const hasGroq = keys.some(k => k.startsWith('gsk_'));
-      const hasGemini = keys.some(k => !k.startsWith('gsk_'));
       const trimmedParagraph = cleanSentenceKey(paragraphText || cleanSent).slice(0, 1200);
-      const sentInstruction = existingSentKa
-        ? 'already translated (return empty string "" for sentenceTranslation to save tokens)'
-        : 'natural Georgian translation of the full German sentence';
+      const sentInstruction = 'natural, idiomatic Georgian translation of the full German sentence';
 
       const prompt = isPhrase
         ? `Analyze the German phrase "${word}" in: "${cleanSent}".
@@ -1944,7 +1802,7 @@ Return ONLY valid JSON:
 {
   "baseForm": "dictionary base form of phrase",
   "article": "",
-  "partOfSpeech": "Phrase",
+  "partOfSpeech": "ფრაზა / გამოთქმა",
   "rektion": "case/preposition if any, else empty",
   "georgianMeaning": "Georgian meaning in context",
   "sentenceTranslation": "${sentInstruction}",
@@ -1952,22 +1810,7 @@ Return ONLY valid JSON:
   "synonyms": ["1-3 German synonyms or equivalent expressions"],
   "companionSurface": []
 }`
-        : (!hasGemini && hasGroq)
-          ? `Analyze the German word "${word}" in the sentence: "${cleanSent}".
-Return ONLY valid JSON:
-{
-  "baseForm": "dictionary base form with article if noun (e.g. 'das Haus', 'ein·kaufen')",
-  "article": "der, die, das, or empty",
-  "partOfSpeech": "one of: Substantiv, Verb, Adjektiv, Adverb, Präposition, Konjunktion, Pronomen, Artikel, Partikel",
-  "rektion": "government if any (e.g. 'warten auf + Akkusativ'), else empty",
-  "englishMeaning": "precise contextual English meaning in this sentence",
-  "georgianMeaning": "Georgian meaning in context",
-  "sentenceTranslation": "",
-  "grammarNote": "short grammar note in simple German (e.g. 'Partizip II von erziehen')",
-  "synonyms": ["2-3 German synonyms in base form"],
-  "companionSurface": ["companion words in sentence if separable prefix or governed preposition, else []"]
-}`
-          : `Analyze "${word}" in this German sentence AND pre-translate all sentences and content words across the whole paragraph in ONE response so subsequent clicks need 0 API calls.
+        : `Analyze "${word}" in this German sentence AND pre-translate all sentences and content words across the whole paragraph in ONE response so subsequent clicks need 0 API calls.
 Target word: "${word}"
 Target sentence: "${cleanSent}"
 Paragraph context: "${trimmedParagraph}"
@@ -1996,8 +1839,8 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       } catch (err) {
         if (err.name === 'AbortError') throw err;
         const rawMsg = err?.message || 'შეცდომა';
-        const shortReason = (err?.status === 429 && !rawMsg.startsWith('Groq:'))
-          ? 'ლიმიტი ამოიწურა (429)'
+        const shortReason = (err?.status === 429)
+          ? 'Gemini ლიმიტი ამოიწურა (429)'
           : rawMsg.slice(0, 65);
         const freeHit = await fetchFreeFallbackTranslation(word, cleanSent, isPhrase, shortReason);
         if (freeHit) {
@@ -2006,28 +1849,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
         throw err;
       }
 
-      // If Groq answered, polish Georgian meaning & sentence via Google Translate so Georgian is crisp & natural!
-      let polishedMeaning = (parsed.georgianMeaning || '').trim();
-      let finalSentenceKa = existingSentKa || (parsed.sentenceTranslation || '').trim();
-      if (parsed._engine === 'groq') {
-        try {
-          const cleanDeForTr = (parsed.baseForm || word)
-            .replace(/^(der|die|das)\s+/i, '')
-            .replace(/·/g, '')
-            .split('(')[0]
-            .trim();
-          const [wTrRes, sTrKa] = await Promise.all([
-            fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=de&tl=ka&dt=t&q=${encodeURIComponent(cleanDeForTr)}`),
-            finalSentenceKa ? Promise.resolve(finalSentenceKa) : translateSentenceQuickly(cleanSent)
-          ]);
-          if (wTrRes.ok) {
-            const wd = await wTrRes.json();
-            const gKa = Array.isArray(wd?.[0]) ? wd[0].map(p => p?.[0] || '').join('').trim() : '';
-            if (gKa) polishedMeaning = gKa;
-          }
-          if (sTrKa) finalSentenceKa = sTrKa;
-        } catch (_) {}
-      }
+      const finalSentenceKa = (parsed.sentenceTranslation || '').trim() || existingSentKa;
 
       const result = {
         word,
@@ -2035,12 +1857,12 @@ Return ONLY valid JSON (all explanations in natural Georgian):
         article: parsed.article || '',
         partOfSpeech: normalizeGeorgianPos(parsed.partOfSpeech) || (isPhrase ? 'ფრაზა' : ''),
         rektion: parsed.rektion || '',
-        georgianMeaning: polishedMeaning,
+        georgianMeaning: (parsed.georgianMeaning || '').trim(),
         sentenceTranslation: finalSentenceKa,
         grammarNote: parsed.grammarNote || '',
         synonyms: Array.isArray(parsed.synonyms) ? parsed.synonyms.filter(Boolean).slice(0, 4) : [],
         companionSurface: Array.isArray(parsed.companionSurface) ? parsed.companionSurface : [],
-        source: parsed._engine === 'groq' ? 'groq' : 'gemini'
+        source: 'gemini'
       };
 
       const putCache = (k, val) => {
@@ -2050,7 +1872,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       };
 
       putCache(cacheKey, result);
-      if (finalSentenceKa && !existingSentKa) {
+      if (finalSentenceKa) {
         putCache(`__sent__::${cleanSent}`, finalSentenceKa);
       }
 
@@ -2059,12 +1881,8 @@ Return ONLY valid JSON (all explanations in natural Georgian):
         parsed.sentences.forEach(s => {
           if (s && s.de && s.ka) {
             const cDe = cleanSentenceKey(s.de);
-            if (!state.aiCache[`__sent__::${cDe}`]) {
-              sentMap[cDe] = s.ka.trim();
-              putCache(`__sent__::${cDe}`, s.ka.trim());
-            } else {
-              sentMap[cDe] = state.aiCache[`__sent__::${cDe}`];
-            }
+            sentMap[cDe] = s.ka.trim();
+            putCache(`__sent__::${cDe}`, s.ka.trim());
           }
         });
       }
@@ -2095,7 +1913,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
             word: pw.surface,
             baseForm: pw.baseForm || pw.surface,
             article: pw.article || '',
-            partOfSpeech: pw.partOfSpeech || '',
+            partOfSpeech: normalizeGeorgianPos(pw.partOfSpeech) || '',
             rektion: pw.rektion || '',
             georgianMeaning: pw.georgianMeaning,
             sentenceTranslation: matchedSentKa,
@@ -2215,11 +2033,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       const srcBadge = document.getElementById('popSourceBadge');
       if (srcBadge) {
         const src = analysis.source || '';
-        if (src === 'groq') {
-          srcBadge.textContent = '⚡ Groq AI';
-          srcBadge.className = 'px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-200';
-          srcBadge.classList.remove('hidden');
-        } else if (src === 'gemini' || src === 'gemini-paragraph' || src === 'shared-cache') {
+        if (src === 'gemini' || src === 'gemini-paragraph' || src === 'shared-cache') {
           srcBadge.textContent = '✨ Gemini AI';
           srcBadge.className = 'px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-200';
           srcBadge.classList.remove('hidden');
@@ -2334,8 +2148,9 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       if (forceAiRefresh) {
         delete state.aiCache[cacheKey];
         delete state.aiCache[`${normalizeGerman(word)}::__para__`];
+        delete state.aiCache[`__sent__::${cleanSent}`];
       }
-      if (!lookupLocalCache(word, cleanSent)) {
+      if (forceAiRefresh || !lookupLocalCache(word, cleanSent)) {
         document.getElementById('popLoadingState').classList.remove('hidden');
       }
 
@@ -2399,7 +2214,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
         article: '',
         partOfSpeech: 'მონიშნული ფრაზა',
         rektion: '',
-        georgianMeaning: state.geminiKey ? 'მუშავდება AI-ით...' : 'დააჭირეთ „✎ შეცვლა“-ს ან ჩართეთ AI',
+        georgianMeaning: getConfiguredGeminiKeys().length > 0 ? 'მუშავდება AI-ით...' : 'დააჭირეთ „✎ შეცვლა“-ს ან ჩართეთ AI',
         sentenceTranslation: sentTranslation,
         grammarNote: 'მონიშნული რამდენიმე სიტყვა / გამოთქმა. შეგიძლიათ მოუსმინოთ (🔊) ან შეინახოთ ლექსიკონში.',
         companionSurface: [],
@@ -2411,7 +2226,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       renderPopoverContent(localPhraseAnalysis, savedEntry);
       positionPopoverNearRect(rangeRect);
 
-      if (state.geminiKey) {
+      if (getConfiguredGeminiKeys().length > 0) {
         document.getElementById('popLoadingState').classList.remove('hidden');
       }
       try {
@@ -2423,7 +2238,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
         }
       } catch (err) {
         document.getElementById('popLoadingState').classList.add('hidden');
-        if (err?.name !== 'AbortError' && state.activeSelection && state.activeSelection.occId === occId && state.geminiKey) {
+        if (err?.name !== 'AbortError' && state.activeSelection && state.activeSelection.occId === occId && getConfiguredGeminiKeys().length > 0) {
           document.getElementById('popGeorgianMeaning').textContent = '⚠️ AI დროებით დაკავებულია — სცადეთ ↻';
         }
       }
@@ -2487,13 +2302,15 @@ Return ONLY valid JSON (all explanations in natural Georgian):
 
     async function forceReanalyzeCurrentWord() {
       if (!state.activeSelection) return;
-      if (!state.geminiKey) {
+      if (getConfiguredGeminiKeys().length === 0) {
         openApiModal();
         return;
       }
       if (state.activeSelection.isPhrase) {
-        const cacheKey = `${normalizeGerman(state.activeSelection.word)}::${state.activeSelection.sentence.trim()}`;
+        const cleanSent = cleanSentenceKey(state.activeSelection.sentence);
+        const cacheKey = `${normalizeGerman(state.activeSelection.word)}::${cleanSent}`;
         delete state.aiCache[cacheKey];
+        delete state.aiCache[`__sent__::${cleanSent}`];
         const popRect = document.getElementById('wordPopover').getBoundingClientRect();
         await openPhraseAnalysis(
           state.activeSelection.word,
@@ -3090,7 +2907,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
     function updateApiStatusPill() {
       const dot = document.getElementById('aiStatusDot');
       if (!dot) return;
-      if (state.geminiKey && state.geminiKey.trim().length > 10) {
+      if (getConfiguredGeminiKeys().length > 0) {
         dot.classList.remove('bg-amber-400');
         dot.classList.add('bg-emerald-500');
       } else {
@@ -3101,7 +2918,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
 
     function openApiModal() {
       const input = document.getElementById('geminiApiKeyInput');
-      if (input) input.value = state.geminiKey || '';
+      if (input) input.value = getConfiguredGeminiKeys().join('\n');
       const box = document.getElementById('aiTestResultBox');
       if (box) box.classList.add('hidden');
       renderAiQuotaDashboard();
@@ -3111,7 +2928,6 @@ Return ONLY valid JSON (all explanations in natural Georgian):
     async function testConfiguredAiKeys() {
       const rawVal = (document.getElementById('geminiApiKeyInput')?.value || '').trim();
       state.geminiKey = rawVal;
-      cachedGroqModelsByKey = {};
       saveState();
       updateApiStatusPill();
       renderAiQuotaDashboard();
@@ -3123,61 +2939,30 @@ Return ONLY valid JSON (all explanations in natural Georgian):
 
       if (keys.length === 0) {
         box.className = 'rounded-xl p-2.5 text-xs font-medium border bg-amber-50 border-amber-200 text-amber-900';
-        box.textContent = '⚠️ გასაღები არ არის ჩაწერილი. ჩასვით Gemini (AIza...) ან Groq (gsk_...) გასაღები.';
+        box.textContent = '⚠️ Gemini გასაღები არ არის ჩაწერილი. ჩასვით AIza... გასაღები.';
         return;
       }
 
       box.className = 'rounded-xl p-2.5 text-xs font-medium border bg-slate-50 border-slate-200 text-slate-700';
-      box.textContent = '⏳ მოწმდება კავშირი AI სერვერთან...';
+      box.textContent = '⏳ მოწმდება კავშირი Gemini AI სერვერთან...';
 
       const results = [];
-      for (const k of keys) {
-        if (k.startsWith('gsk_')) {
-          try {
-            const activeModels = await resolveActiveGroqModels(k);
-            let groqOk = false;
-            let lastGMsg = 'არასწორი გასაღები ან ლიმიტი';
-            for (const mId of activeModels) {
-              const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${k}` },
-                body: JSON.stringify({
-                  model: mId,
-                  max_tokens: 10,
-                  messages: [{ role: 'user', content: 'Say OK' }]
-                })
-              });
-              if (r.ok) {
-                groqOk = true;
-                results.push(`✅ Groq AI (${mId}) მუშაობს იდეალურად!`);
-                break;
-              } else {
-                const ej = await r.json().catch(() => ({}));
-                lastGMsg = `(${r.status}) ${ej?.error?.message || lastGMsg}`;
-              }
-            }
-            if (!groqOk) {
-              results.push(`❌ Groq შეცდომა: ${lastGMsg}`);
-            }
-          } catch (e) {
-            results.push('❌ Groq ქსელის შეცდომა');
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        try {
+          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(k)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contents: [{ parts: [{ text: 'OK' }] }] })
+          });
+          if (r.ok) {
+            results.push(`✅ Gemini გასაღები #${i + 1} (${k.slice(0, 8)}...) მუშაობს იდეალურად!`);
+          } else {
+            const ej = await r.json().catch(() => ({}));
+            results.push(`❌ Gemini გასაღები #${i + 1} (${r.status}): ${ej?.error?.message || 'ლიმიტი ამოიწურა ან არასწორი გასაღები'}`);
           }
-        } else {
-          try {
-            const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(k)}`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ contents: [{ parts: [{ text: 'OK' }] }] })
-            });
-            if (r.ok) {
-              results.push('✅ Gemini AI (`AIza...`) მუშაობს იდეალურად!');
-            } else {
-              const ej = await r.json().catch(() => ({}));
-              results.push(`❌ Gemini შეცდომა (${r.status}): ${ej?.error?.message || 'ლიმიტი ამოიწურა ან არასწორი გასაღები'}`);
-            }
-          } catch (e) {
-            results.push('❌ Gemini ქსელის შეცდომა');
-          }
+        } catch (e) {
+          results.push(`❌ Gemini გასაღები #${i + 1}: ქსელის შეცდომა`);
         }
       }
 
@@ -3196,47 +2981,20 @@ Return ONLY valid JSON (all explanations in natural Georgian):
     function saveGeminiApiKeyFromModal() {
       const val = (document.getElementById('geminiApiKeyInput')?.value || '').trim();
       state.geminiKey = val;
-      cachedGroqModelsByKey = {};
       saveState();
       updateApiStatusPill();
       closeApiModal();
-      showToast(val ? 'AI ჩართულია' : 'API გასაღები ცარიელია');
+      showToast(getConfiguredGeminiKeys().length > 0 ? 'Gemini AI ჩართულია' : 'API გასაღები ცარიელია');
     }
 
     function clearGeminiApiKey() {
       state.geminiKey = '';
-      cachedGroqModelsByKey = {};
       const input = document.getElementById('geminiApiKeyInput');
       if (input) input.value = '';
       saveState();
       updateApiStatusPill();
       closeApiModal();
-      showToast('AI გამოირთო');
-    }
-
-    async function testAiApiKeys() {
-      const box = document.getElementById('apiTestResultBox');
-      const rawVal = (document.getElementById('geminiApiKeyInput')?.value || '').trim();
-      if (!box) return;
-      box.classList.remove('hidden');
-      if (!rawVal) {
-        box.className = 'mt-2 p-2.5 rounded-xl text-xs font-medium bg-amber-50 border border-amber-200 text-amber-900';
-        box.textContent = '⚠️ გასაღების ველი ცარიელია — ჩასვით AIza... ან gsk_... გასაღები.';
-        return;
-      }
-      state.geminiKey = rawVal;
-      saveState();
-      updateApiStatusPill();
-      box.className = 'mt-2 p-2.5 rounded-xl text-xs font-medium bg-slate-100 text-slate-700';
-      box.textContent = 'მოწმდება API გასაღები...';
-      try {
-        const res = await callGeminiWithFallbackModels('Return ONLY JSON: {"ok": true, "engine": "ready"}', new AbortController().signal);
-        box.className = 'mt-2 p-2.5 rounded-xl text-xs font-semibold bg-emerald-50 border border-emerald-200 text-emerald-900';
-        box.textContent = `✅ წარმატება! მუშაობს: ${res._engine === 'groq' ? '⚡ Groq AI' : '✨ Gemini AI'}`;
-      } catch (err) {
-        box.className = 'mt-2 p-2.5 rounded-xl text-xs font-semibold bg-rose-50 border border-rose-200 text-rose-900';
-        box.textContent = `❌ შეცდომა: ${err?.message || 'გასაღები ვერ დადასტურდა'}`;
-      }
+      showToast('Gemini AI გამოირთო');
     }
 
     function updateAuthUI(user) {

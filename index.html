@@ -379,7 +379,7 @@
               <div class="space-y-1">
                 <div class="flex justify-between text-slate-600">
                   <span>წუთში (1 წთ-ში ნახლდება):</span>
-                  <strong id="geminiRpmLabel" class="text-slate-900">0 / ~10</strong>
+                  <strong id="geminiRpmLabel" class="text-slate-900">0 / 15</strong>
                 </div>
                 <div class="w-full h-1.5 bg-indigo-100 rounded-full overflow-hidden">
                   <div id="geminiRpmBar" class="h-full bg-indigo-600 transition-all" style="width: 0%"></div>
@@ -388,14 +388,14 @@
               <div class="space-y-1">
                 <div class="flex justify-between text-slate-600">
                   <span>დღეში (24 სთ ლიმიტი):</span>
-                  <strong id="geminiRpdLabel" class="text-slate-900">0 / ~20</strong>
+                  <strong id="geminiRpdLabel" class="text-slate-900">0 / 500</strong>
                 </div>
                 <div class="w-full h-1.5 bg-indigo-100 rounded-full overflow-hidden">
                   <div id="geminiRpdBar" class="h-full bg-indigo-500 transition-all" style="width: 0%"></div>
                 </div>
               </div>
             </div>
-            <div id="geminiResetHint" class="text-[10px] text-slate-500">უფასო ლიმიტი: ~10 მოთხოვნა/წთ, ~20–50 მოთხოვნა/დღე. ლიმიტის ამოწურვისას ავტომატურად ირთვება Wiktionary + Translate.</div>
+            <div id="geminiResetHint" class="text-[10px] text-slate-500">უფასო ლიმიტი: 15 მოთხოვნა/წთ, 500 მოთხოვნა/დღე (Gemini 3.5 / 3.1 Flash Lite). ლიმიტის ამოწურვისას ავტომატურად ირთვება Wiktionary + Translate.</div>
           </div>
         </div>
 
@@ -1359,14 +1359,14 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
       const bucket = stats.gemini;
       const now = Date.now();
       bucket.timestamps = (bucket.timestamps || []).filter(ts => now - ts < 60000);
-      bucket.timestamps.push(now);
-      bucket.dailyCount = (bucket.dailyCount || 0) + 1;
       if (isRateLimitError) {
         bucket.rateLimitedUntil = now + 60000;
         bucket.lastError = errMsg || 'ლიმიტი ამოიწურა (429)';
       } else if (errMsg) {
         bucket.lastError = errMsg;
       } else {
+        bucket.timestamps.push(now);
+        bucket.dailyCount = (bucket.dailyCount || 0) + 1;
         bucket.rateLimitedUntil = 0;
         bucket.lastError = '';
       }
@@ -1384,6 +1384,8 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
 
       const gRpm = stats.gemini.timestamps.length;
       const gRpd = stats.gemini.dailyCount || 0;
+      const maxRpm = Math.max(15, 15 * geminiKeys.length);
+      const maxRpd = Math.max(500, 500 * geminiKeys.length);
       const gBadge = document.getElementById('geminiKeyStatusBadge');
       if (gBadge) {
         if (!hasGemini) {
@@ -1391,9 +1393,9 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
           gBadge.className = 'px-2 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-700';
         } else if (stats.gemini.rateLimitedUntil > now) {
           const sec = Math.ceil((stats.gemini.rateLimitedUntil - now) / 1000);
-          gBadge.textContent = `ლიმიტი (${sec}წმ)`;
+          gBadge.textContent = `პაუზა (${sec}წმ)`;
           gBadge.className = 'px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800';
-        } else if (gRpd >= 20 * geminiKeys.length) {
+        } else if (gRpd >= maxRpd) {
           gBadge.textContent = 'დღიური ლიმიტი';
           gBadge.className = 'px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900';
         } else {
@@ -1405,10 +1407,8 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
       const gRpdEl = document.getElementById('geminiRpdLabel');
       const gRpmBar = document.getElementById('geminiRpmBar');
       const gRpdBar = document.getElementById('geminiRpdBar');
-      const maxRpm = Math.max(10, 10 * geminiKeys.length);
-      const maxRpd = Math.max(20, 20 * geminiKeys.length);
-      if (gRpmEl) gRpmEl.textContent = `${gRpm} / ~${maxRpm}`;
-      if (gRpdEl) gRpdEl.textContent = `${gRpd} / ~${maxRpd}`;
+      if (gRpmEl) gRpmEl.textContent = `${gRpm} / ${maxRpm}`;
+      if (gRpdEl) gRpdEl.textContent = `${gRpd} / ${maxRpd}`;
       if (gRpmBar) gRpmBar.style.width = `${Math.min(100, (gRpm / maxRpm) * 100)}%`;
       if (gRpdBar) gRpdBar.style.width = `${Math.min(100, (gRpd / maxRpd) * 100)}%`;
     }
@@ -1595,7 +1595,13 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
       if (geminiKeys.length === 0) throw new Error('No Gemini API key');
 
       let lastError = null;
-      const models = ['gemini-3.5-flash-lite', 'gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+      const models = [
+        'gemini-3.5-flash-lite',
+        'gemini-3.1-flash-lite',
+        'gemini-3.8-flash',
+        'gemini-3.6-flash',
+        'gemini-2.5-flash-lite'
+      ];
 
       for (let kOffset = 0; kOffset < geminiKeys.length; kOffset++) {
         const apiKey = geminiKeys[(activeKeyRoundRobin + kOffset) % geminiKeys.length];

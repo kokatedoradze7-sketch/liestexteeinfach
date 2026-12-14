@@ -3057,10 +3057,12 @@ Return ONLY valid JSON (all explanations in natural Georgian):
         if (nameEl) nameEl.textContent = user.displayName || 'Google მომხმარებელი';
         if (emailEl) emailEl.textContent = user.email || '';
         if (photoEl) {
-          if (user.photoURL) {
-            photoEl.src = user.photoURL;
+          const safePhoto = typeof user.photoURL === 'string' && user.photoURL.startsWith('https://') ? user.photoURL : '';
+          if (safePhoto) {
+            photoEl.src = safePhoto;
             photoEl.classList.remove('hidden');
           } else {
+            photoEl.removeAttribute('src');
             photoEl.classList.add('hidden');
           }
         }
@@ -3228,29 +3230,32 @@ Return ONLY valid JSON (all explanations in natural Georgian):
     };
 
     window.saveToSharedLexicon = async function (entries, cleanSent, isPhrase = false) {
-      if (!cloud.enabled || !cloud.db || !cloud.fs || !Array.isArray(entries)) return;
-      const { doc, setDoc } = cloud.fs;
+      if (!cloud.enabled || !cloud.db || !cloud.fs || !cloud.user || !Array.isArray(entries)) return;
+      const { doc, getDoc, setDoc } = cloud.fs;
       for (const item of entries) {
         if (!item || !item.word || !item.georgianMeaning) continue;
         const hostSent = cleanSentenceKey(item._hostSentence || cleanSent);
         const normW = normalizeGerman(item.word);
         const docId = makeSharedDocId(isPhrase ? 'phr' : 'wrd', `${normW}::${hostSent}`);
-        const cleanPayload = {
-          word: item.word,
-          baseForm: item.baseForm || item.word,
-          article: item.article || '',
-          partOfSpeech: item.partOfSpeech || '',
-          rektion: item.rektion || '',
-          georgianMeaning: item.georgianMeaning,
-          sentenceTranslation: item.sentenceTranslation || '',
-          grammarNote: item.grammarNote || '',
-          synonyms: Array.isArray(item.synonyms) ? item.synonyms : [],
-          companionSurface: Array.isArray(item.companionSurface) ? item.companionSurface : [],
-          source: item.source || 'gemini',
-          updatedAt: Date.now()
-        };
+        const ref = doc(cloud.db, 'sharedLexicon', docId);
         try {
-          await setDoc(doc(cloud.db, 'sharedLexicon', docId), cleanPayload, { merge: true });
+          const existing = await getDoc(ref);
+          if (existing.exists()) continue;
+          const cleanPayload = {
+            word: String(item.word).slice(0, 140),
+            baseForm: String(item.baseForm || item.word).slice(0, 180),
+            article: String(item.article || '').slice(0, 16),
+            partOfSpeech: String(item.partOfSpeech || '').slice(0, 80),
+            rektion: String(item.rektion || '').slice(0, 120),
+            georgianMeaning: String(item.georgianMeaning).slice(0, 300),
+            sentenceTranslation: String(item.sentenceTranslation || '').slice(0, 800),
+            grammarNote: String(item.grammarNote || '').slice(0, 600),
+            synonyms: Array.isArray(item.synonyms) ? item.synonyms.slice(0, 4).map(s => String(s).slice(0, 80)) : [],
+            companionSurface: Array.isArray(item.companionSurface) ? item.companionSurface.slice(0, 4).map(s => String(s).slice(0, 80)) : [],
+            source: String(item.source || 'gemini').slice(0, 32),
+            updatedAt: Date.now()
+          };
+          await setDoc(ref, cleanPayload);
         } catch (_) {}
       }
     };

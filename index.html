@@ -693,7 +693,8 @@
       ACTIVE_TEXT_UPDATED_AT: 'lte_active_text_updated_at_v1',
       DELETED_TEXT_IDS: 'lte_deleted_text_ids_v1',
       DELETED_WORD_IDS: 'lte_deleted_word_ids_v1',
-      ACCOUNT_OWNER_UID: 'lte_account_owner_uid_v1'
+      ACCOUNT_OWNER_UID: 'lte_account_owner_uid_v1',
+      GEMINI_MODELS_CACHE: 'lte_gemini_models_cache_v1'
     };
 
     const BUILTIN_LEXICON = {
@@ -1607,30 +1608,52 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
       for (let kOffset = 0; kOffset < geminiKeys.length; kOffset++) {
         const apiKey = geminiKeys[(activeKeyRoundRobin + kOffset) % geminiKeys.length];
         const candidateModels = [...models];
+        const keyFingerprint = apiKey.slice(-8);
 
-        // Dynamically query available models for this key so deprecated model IDs never cause 404
+        // Cache available models per key in localStorage for 24h to avoid an extra network roundtrip on every click
+        let cachedModels = null;
         try {
-          const listRes = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
-            headers: { 'x-goog-api-key': apiKey },
-            signal
-          });
-          if (listRes.ok) {
-            const listJson = await listRes.json();
-            const supported = (listJson?.models || [])
-              .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
-              .map(m => String(m.name || '').replace(/^models\//, ''))
-              .filter(name => /flash/i.test(name));
-            if (supported.length > 0) {
-              supported.sort((a, b) => {
-                const score = n => (/3\.5.*flash/i.test(n) ? 4 : /3.*flash/i.test(n) ? 3 : /2\.5.*flash/i.test(n) ? 2 : 1);
-                return score(b) - score(a);
-              });
-              supported.forEach(n => {
-                if (!candidateModels.includes(n)) candidateModels.unshift(n);
-              });
-            }
+          const rawM = localStorage.getItem(KEYS.GEMINI_MODELS_CACHE);
+          const parsedM = rawM ? JSON.parse(rawM) : {};
+          if (parsedM[keyFingerprint] && (Date.now() - parsedM[keyFingerprint].ts) < 24 * 60 * 60 * 1000) {
+            cachedModels = parsedM[keyFingerprint].list;
           }
         } catch (_) {}
+
+        if (Array.isArray(cachedModels) && cachedModels.length > 0) {
+          cachedModels.forEach(n => {
+            if (!candidateModels.includes(n)) candidateModels.unshift(n);
+          });
+        } else {
+          try {
+            const listRes = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+              headers: { 'x-goog-api-key': apiKey },
+              signal
+            });
+            if (listRes.ok) {
+              const listJson = await listRes.json();
+              const supported = (listJson?.models || [])
+                .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+                .map(m => String(m.name || '').replace(/^models\//, ''))
+                .filter(name => /flash/i.test(name));
+              if (supported.length > 0) {
+                supported.sort((a, b) => {
+                  const score = n => (/3\.5.*flash/i.test(n) ? 4 : /3.*flash/i.test(n) ? 3 : /2\.5.*flash/i.test(n) ? 2 : 1);
+                  return score(b) - score(a);
+                });
+                supported.forEach(n => {
+                  if (!candidateModels.includes(n)) candidateModels.unshift(n);
+                });
+                try {
+                  const rawM = localStorage.getItem(KEYS.GEMINI_MODELS_CACHE);
+                  const parsedM = rawM ? JSON.parse(rawM) : {};
+                  parsedM[keyFingerprint] = { ts: Date.now(), list: supported };
+                  localStorage.setItem(KEYS.GEMINI_MODELS_CACHE, JSON.stringify(parsedM));
+                } catch (_) {}
+              }
+            }
+          } catch (_) {}
+        }
 
         for (let mIdx = 0; mIdx < candidateModels.length; mIdx++) {
           const model = candidateModels[mIdx];
@@ -2866,6 +2889,18 @@ Return ONLY valid JSON (all explanations in natural Georgian):
         }
       });
 
+      const now = Date.now();
+      Object.entries(state.savedWords).forEach(([k, v]) => {
+        if (v.textId === textObj.id && !updatedMap[k]) {
+          state.deletedWordIds[k] = now;
+        }
+      });
+      Object.values(updatedMap).forEach(v => {
+        if (v.textId === textObj.id) {
+          v.updatedAt = now;
+        }
+      });
+
       state.savedWords = updatedMap;
     }
 
@@ -3440,11 +3475,11 @@ Return ONLY valid JSON (all explanations in natural Georgian):
         }
 
         const pruneDeleted = (obj) => {
-          const entries = Object.entries(obj || {}).slice(-500);
+          const entries = Object.entries(obj || {}).slice(-300);
           return Object.fromEntries(entries);
         };
 
-        await setDoc(userDocRef, {
+        const payload = {
           email: cloud.user.email || '',
           displayName: cloud.user.displayName || '',
           texts: state.texts,
@@ -3454,7 +3489,15 @@ Return ONLY valid JSON (all explanations in natural Georgian):
           deletedTextIds: pruneDeleted(state.deletedTextIds),
           deletedWordIds: pruneDeleted(state.deletedWordIds),
           updatedAt: Date.now()
-        }, { merge: true });
+        };
+
+        const approxBytes = new Blob([JSON.stringify(payload)]).size;
+        if (approxBytes > 950000) {
+          setSyncStatus('მონაცემების ზომა უახლოვდება ღრუბლის 1MB ლიმიტს — წაშალეთ ძველი ტექსტები.');
+          return;
+        }
+
+        await setDoc(userDocRef, payload, { merge: true });
 
         const nowTime = new Date().toLocaleTimeString('ka-GE', { hour: '2-digit', minute: '2-digit' });
         setSyncStatus(`შენახულია ღრუბელში ✓ (${nowTime})`);

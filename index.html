@@ -1306,91 +1306,42 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
       const cleanS = cleanSentenceKey(sentence);
       const exactKey = `${normW}::${cleanS}`;
       if (state.aiCache[exactKey] && state.aiCache[exactKey].source !== 'free-translate') {
-        return state.aiCache[exactKey];
+        const hit = state.aiCache[exactKey];
+        if (!hit.sentenceTranslation && state.aiCache[`__sent__::${cleanS}`]) {
+          hit.sentenceTranslation = state.aiCache[`__sent__::${cleanS}`];
+        }
+        return hit;
       }
 
       // Also check paragraph-level word fallback key so slight punctuation differences never waste an API call
       const paraFallbackKey = `${normW}::__para__`;
       if (state.aiCache[paraFallbackKey] && state.aiCache[paraFallbackKey].source !== 'free-translate') {
         const hit = state.aiCache[paraFallbackKey];
-        const sentTrans = state.aiCache[`__sent__::${cleanS}`] || hit.sentenceTranslation || '';
+        const sentTrans = state.aiCache[`__sent__::${cleanS}`] || BUILTIN_SENTENCES[cleanS] || hit.sentenceTranslation || '';
         return { ...hit, sentenceTranslation: sentTrans };
       }
       return null;
     }
 
-    async function fetchFreeFallbackTranslation(word, sentence, isPhrase = false, reasonText = '') {
-      const cleanWord = isPhrase ? word : word.replace(/·/g, '');
+    async function translateSentenceQuickly(sentence) {
       const cleanSent = cleanSentenceKey(sentence);
-      const translateText = async (txt) => {
-        const u = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=de&tl=ka&dt=t&q=${encodeURIComponent(txt)}`;
+      if (!cleanSent) return '';
+      if (BUILTIN_SENTENCES[cleanSent]) return BUILTIN_SENTENCES[cleanSent];
+      if (state.aiCache[`__sent__::${cleanSent}`]) return state.aiCache[`__sent__::${cleanSent}`];
+      try {
+        const u = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=de&tl=ka&dt=t&q=${encodeURIComponent(cleanSent)}`;
         const r = await fetch(u);
         if (!r.ok) return '';
         const d = await r.json();
         if (!Array.isArray(d?.[0])) return '';
-        return d[0].map(part => part?.[0] || '').join('').trim();
-      };
-
-      const [wordKa, sentKa] = await Promise.all([
-        translateText(cleanWord),
-        cleanSent && cleanSent !== cleanWord ? translateText(cleanSent) : Promise.resolve('')
-      ]);
-
-      if (!wordKa) return null;
-
-      let freeSyns = [];
-      if (!isPhrase) {
-        freeSyns = await fetchGermanSynonymsFree(cleanWord);
-      }
-
-      const notePrefix = reasonText
-        ? `⚠️ Gemini AI მიუწვდომელია (${reasonText}) — ნაჩვენებია Google Translate.`
-        : 'ნაჩვენებია სწრაფი Google Translate (ჩართეთ AI უფრო ღრმა გრამატიკული ანალიზისთვის).';
-
-      return {
-        word,
-        baseForm: word,
-        article: '',
-        partOfSpeech: isPhrase ? 'მონიშნული ფრაზა' : 'Google Translate',
-        rektion: '',
-        georgianMeaning: wordKa,
-        sentenceTranslation: sentKa || wordKa,
-        grammarNote: notePrefix,
-        synonyms: freeSyns,
-        companionSurface: [],
-        source: 'free-translate'
-      };
-    }
-
-    async function fetchGermanSynonymsFree(germanWordOrBase) {
-      const cleanBase = String(germanWordOrBase || '')
-        .replace(/^(der|die|das|ein|eine)\s+/i, '')
-        .replace(/·/g, '')
-        .split('(')[0]
-        .trim();
-      if (!cleanBase || cleanBase.includes(' ')) return [];
-      try {
-        const res = await fetch(`https://www.openthesaurus.de/synonyme/search?q=${encodeURIComponent(cleanBase)}&format=application/json`);
-        if (!res.ok) return [];
-        const data = await res.json();
-        const terms = [];
-        const baseLower = cleanBase.toLowerCase();
-        if (Array.isArray(data?.synsets)) {
-          for (const synset of data.synsets) {
-            if (!Array.isArray(synset?.terms)) continue;
-            for (const t of synset.terms) {
-              const termText = (t?.term || '').replace(/\s*\([^)]*\)/g, '').trim();
-              if (termText && termText.toLowerCase() !== baseLower && !terms.includes(termText)) {
-                terms.push(termText);
-                if (terms.length >= 4) break;
-              }
-            }
-            if (terms.length >= 4) break;
-          }
+        const ka = d[0].map(part => part?.[0] || '').join('').trim();
+        if (ka) {
+          state.aiCache[`__sent__::${cleanSent}`] = ka;
+          saveState();
         }
-        return terms;
+        return ka;
       } catch (_) {
-        return [];
+        return '';
       }
     }
 
@@ -1627,6 +1578,18 @@ Return ONLY valid JSON (all explanations in natural Georgian):
         });
       }
 
+      const findSentenceKa = (hostDe) => {
+        if (!hostDe) return result.sentenceTranslation;
+        if (sentMap[hostDe]) return sentMap[hostDe];
+        const prefix = hostDe.slice(0, 28).toLowerCase();
+        for (const [kDe, vKa] of Object.entries(sentMap)) {
+          if (kDe.toLowerCase().startsWith(prefix) || hostDe.toLowerCase().startsWith(kDe.slice(0, 28).toLowerCase())) {
+            return vKa;
+          }
+        }
+        return '';
+      };
+
       const newlyCachedEntries = [result];
 
       if (!isPhrase && Array.isArray(parsed.paragraphWords)) {
@@ -1635,6 +1598,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
           const hostSentence = cleanSentenceKey(pw.sentence || cleanSent);
           const normSurf = normalizeGerman(pw.surface);
           const pwKey = `${normSurf}::${hostSentence}`;
+          const matchedSentKa = findSentenceKa(hostSentence);
           const entry = {
             word: pw.surface,
             baseForm: pw.baseForm || pw.surface,
@@ -1642,7 +1606,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
             partOfSpeech: pw.partOfSpeech || '',
             rektion: pw.rektion || '',
             georgianMeaning: pw.georgianMeaning,
-            sentenceTranslation: sentMap[hostSentence] || result.sentenceTranslation,
+            sentenceTranslation: matchedSentKa,
             grammarNote: pw.grammarNote || '',
             synonyms: Array.isArray(pw.synonyms) ? pw.synonyms.filter(Boolean).slice(0, 4) : [],
             companionSurface: [],
@@ -1872,14 +1836,19 @@ Return ONLY valid JSON (all explanations in natural Georgian):
 
       try {
         const aiAnalysis = await fetchGeminiAnalysis(word, cleanSent, false, paragraphText);
-        if (aiAnalysis && state.activeSelection && state.activeSelection.occId === occId) {
-          state.currentAnalysis = aiAnalysis;
-          renderPopoverContent(aiAnalysis, state.savedWords[occId]);
-          clearActiveWordHighlights();
-          tokenEl.classList.add('word-active-primary');
-          if (sentSpan) sentSpan.classList.add('sentence-active');
-          highlightCompanionTokens(sIdx, tIdx, aiAnalysis.companionSurface);
-          positionPopoverNearRect(tokenEl.getBoundingClientRect());
+        if (aiAnalysis) {
+          if (!aiAnalysis.sentenceTranslation) {
+            aiAnalysis.sentenceTranslation = await translateSentenceQuickly(cleanSent);
+          }
+          if (state.activeSelection && state.activeSelection.occId === occId) {
+            state.currentAnalysis = aiAnalysis;
+            renderPopoverContent(aiAnalysis, state.savedWords[occId]);
+            clearActiveWordHighlights();
+            tokenEl.classList.add('word-active-primary');
+            if (sentSpan) sentSpan.classList.add('sentence-active');
+            highlightCompanionTokens(sIdx, tIdx, aiAnalysis.companionSurface);
+            positionPopoverNearRect(tokenEl.getBoundingClientRect());
+          }
         }
       } catch (err) {
         document.getElementById('popLoadingState').classList.add('hidden');

@@ -382,12 +382,68 @@
           <label for="geminiApiKeyInput" class="block text-xs font-semibold text-slate-700 mb-1">AI API გასაღები (Gemini <span class="font-mono text-[11px]">AIza...</span> და/ან Groq <span class="font-mono text-[11px]">gsk_...</span>)</label>
           <textarea id="geminiApiKeyInput" rows="2" placeholder="ჩასვით Gemini (AIza...) ან Groq (gsk_...) გასაღები — ან ორივე ერთად მძიმით გამოყოფილი..." class="w-full px-3.5 py-2 text-xs sm:text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"></textarea>
         </div>
+
+        <!-- Live Quota & Usage Meters (Gemini vs Groq) -->
+        <div id="aiQuotaDashboard" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+          <!-- Gemini Quota Card -->
+          <div class="rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-3 space-y-1.5 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-indigo-950">✨ Gemini AI</span>
+              <span id="geminiKeyStatusBadge" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-700">არ წერია</span>
+            </div>
+            <div class="flex justify-between text-slate-600">
+              <span>წუთში (1 წთ-ში ნახლდება):</span>
+              <strong id="geminiRpmLabel" class="text-slate-900">0 / ~10</strong>
+            </div>
+            <div class="w-full h-1.5 bg-indigo-100 rounded-full overflow-hidden">
+              <div id="geminiRpmBar" class="h-full bg-indigo-600 transition-all" style="width: 0%"></div>
+            </div>
+            <div class="flex justify-between text-slate-600 pt-0.5">
+              <span>დღეში (24 სთ ლიმიტი):</span>
+              <strong id="geminiRpdLabel" class="text-slate-900">0 / ~20</strong>
+            </div>
+            <div class="w-full h-1.5 bg-indigo-100 rounded-full overflow-hidden">
+              <div id="geminiRpdBar" class="h-full bg-indigo-500 transition-all" style="width: 0%"></div>
+            </div>
+            <div id="geminiResetHint" class="text-[10px] text-slate-500">უფასო ლიმიტი: ~10/წთ, ~20–50/დღე</div>
+          </div>
+
+          <!-- Groq Quota Card -->
+          <div class="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3 space-y-1.5 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-emerald-950">⚡ Groq AI</span>
+              <span id="groqKeyStatusBadge" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-700">არ წერია</span>
+            </div>
+            <div class="flex justify-between text-slate-600">
+              <span>წუთში (1 წთ-ში ნახლდება):</span>
+              <strong id="groqRpmLabel" class="text-slate-900">0 / 30</strong>
+            </div>
+            <div class="w-full h-1.5 bg-emerald-100 rounded-full overflow-hidden">
+              <div id="groqRpmBar" class="h-full bg-emerald-600 transition-all" style="width: 0%"></div>
+            </div>
+            <div class="flex justify-between text-slate-600 pt-0.5">
+              <span>დღეში (24 სთ ლიმიტი):</span>
+              <strong id="groqRpdLabel" class="text-slate-900">0 / 14,400</strong>
+            </div>
+            <div class="w-full h-1.5 bg-emerald-100 rounded-full overflow-hidden">
+              <div id="groqRpdBar" class="h-full bg-emerald-500 transition-all" style="width: 0%"></div>
+            </div>
+            <div id="groqResetHint" class="text-[10px] text-slate-500">უფასო ლიმიტი: 30/წთ, 14,400/დღე</div>
+          </div>
+        </div>
+
+        <div id="aiTestResultBox" class="hidden rounded-xl p-2.5 text-xs font-medium border"></div>
       </div>
 
-      <div class="flex items-center justify-between pt-2 border-t border-slate-100">
-        <button type="button" onclick="clearGeminiApiKey()" class="text-xs font-semibold text-rose-600 hover:underline">
-          გამორთვა / წაშლა
-        </button>
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+        <div class="flex items-center gap-3">
+          <button type="button" onclick="clearGeminiApiKey()" class="text-xs font-semibold text-rose-600 hover:underline">
+            წაშლა
+          </button>
+          <button type="button" onclick="testConfiguredAiKeys()" class="px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition-colors">
+            🔍 შემოწმება (Test)
+          </button>
+        </div>
         <div class="flex items-center gap-2">
           <button type="button" onclick="closeApiModal()" class="px-4 py-2 text-xs sm:text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl">
             დახურვა
@@ -664,6 +720,7 @@
       SAVED_WORDS: 'lte_saved_words_v1',
       AI_CACHE: 'lte_ai_cache_v1',
       GEMINI_KEY: 'lte_gemini_key_v1',
+      AI_USAGE: 'lte_ai_usage_v1',
       DEVICE_UID: 'lte_device_uid_v1',
       ANALYTICS: 'lte_analytics_v1',
       ACTIVE_TEXT_UPDATED_AT: 'lte_active_text_updated_at_v1',
@@ -1297,8 +1354,114 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
         .filter(k => k.length > 15);
     }
 
-    function cleanSentenceKey(s) {
-      return String(s || '').replace(/\s+/g, ' ').trim();
+    function getTodayDateStr() {
+      return new Date().toISOString().slice(0, 10);
+    }
+
+    function loadAiUsageStats() {
+      const today = getTodayDateStr();
+      const empty = {
+        date: today,
+        gemini: { timestamps: [], dailyCount: 0, rateLimitedUntil: 0, lastError: '' },
+        groq: { timestamps: [], dailyCount: 0, rateLimitedUntil: 0, lastError: '' }
+      };
+      try {
+        const raw = localStorage.getItem(KEYS.AI_USAGE);
+        if (!raw) return empty;
+        const parsed = JSON.parse(raw);
+        if (parsed.date !== today) return empty;
+        const now = Date.now();
+        parsed.gemini.timestamps = (parsed.gemini.timestamps || []).filter(ts => now - ts < 60000);
+        parsed.groq.timestamps = (parsed.groq.timestamps || []).filter(ts => now - ts < 60000);
+        return parsed;
+      } catch (_) {
+        return empty;
+      }
+    }
+
+    function recordAiUsage(engine, isRateLimitError = false, errMsg = '') {
+      const stats = loadAiUsageStats();
+      const bucket = engine === 'groq' ? stats.groq : stats.gemini;
+      const now = Date.now();
+      bucket.timestamps = (bucket.timestamps || []).filter(ts => now - ts < 60000);
+      bucket.timestamps.push(now);
+      bucket.dailyCount = (bucket.dailyCount || 0) + 1;
+      if (isRateLimitError) {
+        bucket.rateLimitedUntil = now + 60000;
+        bucket.lastError = errMsg || 'ლიმიტი ამოიწურა (429)';
+      } else if (errMsg) {
+        bucket.lastError = errMsg;
+      } else {
+        bucket.rateLimitedUntil = 0;
+        bucket.lastError = '';
+      }
+      try {
+        localStorage.setItem(KEYS.AI_USAGE, JSON.stringify(stats));
+      } catch (_) {}
+      renderAiQuotaDashboard();
+    }
+
+    function renderAiQuotaDashboard() {
+      const stats = loadAiUsageStats();
+      const keys = getConfiguredGeminiKeys();
+      const hasGemini = keys.some(k => !k.startsWith('gsk_'));
+      const hasGroq = keys.some(k => k.startsWith('gsk_'));
+      const now = Date.now();
+
+      // Gemini metrics (Free tier: ~10 RPM, ~20 RPD)
+      const gRpm = stats.gemini.timestamps.length;
+      const gRpd = stats.gemini.dailyCount || 0;
+      const gBadge = document.getElementById('geminiKeyStatusBadge');
+      if (gBadge) {
+        if (!hasGemini) {
+          gBadge.textContent = 'არ წერია';
+          gBadge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-700';
+        } else if (stats.gemini.rateLimitedUntil > now) {
+          const sec = Math.ceil((stats.gemini.rateLimitedUntil - now) / 1000);
+          gBadge.textContent = `ლიმიტი (${sec}წმ)`;
+          gBadge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800';
+        } else if (gRpd >= 20) {
+          gBadge.textContent = 'დღიური ლიმიტი';
+          gBadge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900';
+        } else {
+          gBadge.textContent = 'მზადაა ✓';
+          gBadge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800';
+        }
+      }
+      const gRpmEl = document.getElementById('geminiRpmLabel');
+      const gRpdEl = document.getElementById('geminiRpdLabel');
+      const gRpmBar = document.getElementById('geminiRpmBar');
+      const gRpdBar = document.getElementById('geminiRpdBar');
+      if (gRpmEl) gRpmEl.textContent = `${gRpm} / ~10`;
+      if (gRpdEl) gRpdEl.textContent = `${gRpd} / ~20`;
+      if (gRpmBar) gRpmBar.style.width = `${Math.min(100, (gRpm / 10) * 100)}%`;
+      if (gRpdBar) gRpdBar.style.width = `${Math.min(100, (gRpd / 20) * 100)}%`;
+
+      // Groq metrics (Free tier: 30 RPM, 14,400 RPD)
+      const qRpm = stats.groq.timestamps.length;
+      const qRpd = stats.groq.dailyCount || 0;
+      const qBadge = document.getElementById('groqKeyStatusBadge');
+      if (qBadge) {
+        if (!hasGroq) {
+          qBadge.textContent = 'არ წერია';
+          qBadge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-700';
+        } else if (stats.groq.rateLimitedUntil > now) {
+          const sec = Math.ceil((stats.groq.rateLimitedUntil - now) / 1000);
+          qBadge.textContent = `ლიმიტი (${sec}წმ)`;
+          qBadge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800';
+        } else {
+          qBadge.textContent = 'მზადაა ✓';
+          qBadge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800';
+        }
+      }
+      const qRpmEl = document.getElementById('groqRpmLabel');
+      const qRpdEl = document.getElementById('groqRpdLabel');
+      const qRpmBar = document.getElementById('groqRpmBar');
+      const qRpdBar = document.getElementById('groqRpdBar');
+      if (qRpmEl) qRpmEl.textContent = `${qRpm} / 30`;
+      if (qRpdEl) qRpdEl.textContent = `${qRpd.toLocaleString()} / 14,400`;
+      if (qRpmBar) qRpmBar.style.width = `${Math.min(100, (qRpm / 30) * 100)}%`;
+      if (qRpdBar) qRpdBar.style.width = `${Math.min(100, (qRpd / 14400) * 100)}%`;
     }
 
     function lookupLocalCache(word, sentence) {
@@ -1496,6 +1659,7 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
                 .trim();
               const parsedObj = JSON.parse(rawText);
               parsedObj._engine = 'groq';
+              recordAiUsage('groq', false);
               return parsedObj;
             }
             let gErr = `Groq HTTP ${res.status}`;
@@ -1503,6 +1667,7 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
               const ej = await res.json();
               if (ej?.error?.message) gErr = ej.error.message;
             } catch (_) {}
+            recordAiUsage('groq', res.status === 429, gErr);
             lastError = new Error(gErr);
           } catch (err) {
             if (err.name === 'AbortError') throw err;
@@ -1546,6 +1711,7 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
               const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
               const parsedObj = JSON.parse(rawText);
               parsedObj._engine = 'gemini';
+              recordAiUsage('gemini', false);
               return parsedObj;
             }
 
@@ -1554,6 +1720,7 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
               const errJson = await res.json();
               if (errJson?.error?.message) errDetail = errJson.error.message;
             } catch (_) {}
+            recordAiUsage('gemini', res.status === 429, errDetail);
             lastError = new Error(errDetail);
             lastError.status = res.status;
 
@@ -1641,6 +1808,7 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
           grammarNote: combinedNote,
           synonyms: syns,
           companionSurface: localBase.companionSurface || [],
+          fallbackReason: reasonNote || '',
           source: wikiData ? 'wiktionary-free' : 'free-translate'
         };
       } catch (_) {
@@ -1686,7 +1854,7 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
       const signal = activeFetchController.signal;
 
       if (keys.length === 0) {
-        return await fetchFreeFallbackTranslation(word, cleanSent, isPhrase, '');
+        return await fetchFreeFallbackTranslation(word, cleanSent, isPhrase, 'AI გასაღები არ წერია');
       }
 
       const hasGroq = keys.some(k => k.startsWith('gsk_'));
@@ -1958,11 +2126,15 @@ Return ONLY valid JSON (all explanations in natural Georgian):
           srcBadge.className = 'px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-200';
           srcBadge.classList.remove('hidden');
         } else if (src === 'wiktionary-free') {
-          srcBadge.textContent = '📖 Wiktionary + Translate';
+          srcBadge.textContent = analysis.fallbackReason
+            ? `📖 Wiktionary (${analysis.fallbackReason})`
+            : '📖 Wiktionary + Translate';
           srcBadge.className = 'px-2 py-0.5 rounded-md text-[10px] font-bold bg-teal-100 text-teal-900 border border-teal-200';
           srcBadge.classList.remove('hidden');
         } else if (src === 'free-translate') {
-          srcBadge.textContent = '🌐 Google Translate';
+          srcBadge.textContent = analysis.fallbackReason
+            ? `🌐 Translate (${analysis.fallbackReason})`
+            : '🌐 Google Translate';
           srcBadge.className = 'px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-200';
           srcBadge.classList.remove('hidden');
         } else if (src === 'builtin') {
@@ -2832,7 +3004,80 @@ Return ONLY valid JSON (all explanations in natural Georgian):
     function openApiModal() {
       const input = document.getElementById('geminiApiKeyInput');
       if (input) input.value = state.geminiKey || '';
+      const box = document.getElementById('aiTestResultBox');
+      if (box) box.classList.add('hidden');
+      renderAiQuotaDashboard();
       document.getElementById('apiSettingsModal').classList.remove('hidden');
+    }
+
+    async function testConfiguredAiKeys() {
+      const rawVal = (document.getElementById('geminiApiKeyInput')?.value || '').trim();
+      state.geminiKey = rawVal;
+      saveState();
+      updateApiStatusPill();
+      renderAiQuotaDashboard();
+
+      const box = document.getElementById('aiTestResultBox');
+      const keys = getConfiguredGeminiKeys();
+      if (!box) return;
+      box.classList.remove('hidden');
+
+      if (keys.length === 0) {
+        box.className = 'rounded-xl p-2.5 text-xs font-medium border bg-amber-50 border-amber-200 text-amber-900';
+        box.textContent = '⚠️ გასაღები არ არის ჩაწერილი. ჩასვით Gemini (AIza...) ან Groq (gsk_...) გასაღები.';
+        return;
+      }
+
+      box.className = 'rounded-xl p-2.5 text-xs font-medium border bg-slate-50 border-slate-200 text-slate-700';
+      box.textContent = '⏳ მოწმდება კავშირი AI სერვერთან...';
+
+      const results = [];
+      for (const k of keys) {
+        if (k.startsWith('gsk_')) {
+          try {
+            const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${k}` },
+              body: JSON.stringify({
+                model: 'llama-3.1-8b-instant',
+                max_tokens: 10,
+                messages: [{ role: 'user', content: 'Say OK' }]
+              })
+            });
+            if (r.ok) {
+              results.push('✅ Groq AI (`gsk_...`) მუშაობს იდეალურად!');
+            } else {
+              const ej = await r.json().catch(() => ({}));
+              results.push(`❌ Groq შეცდომა (${r.status}): ${ej?.error?.message || 'არასწორი გასაღები ან ლიმიტი'}`);
+            }
+          } catch (e) {
+            results.push('❌ Groq ქსელის შეცდომა');
+          }
+        } else {
+          try {
+            const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(k)}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ contents: [{ parts: [{ text: 'OK' }] }] })
+            });
+            if (r.ok) {
+              results.push('✅ Gemini AI (`AIza...`) მუშაობს იდეალურად!');
+            } else {
+              const ej = await r.json().catch(() => ({}));
+              results.push(`❌ Gemini შეცდომა (${r.status}): ${ej?.error?.message || 'ლიმიტი ამოიწურა ან არასწორი გასაღები'}`);
+            }
+          } catch (e) {
+            results.push('❌ Gemini ქსელის შეცდომა');
+          }
+        }
+      }
+
+      renderAiQuotaDashboard();
+      const allOk = results.every(x => x.startsWith('✅'));
+      box.className = allOk
+        ? 'rounded-xl p-2.5 text-xs font-medium border bg-emerald-50 border-emerald-200 text-emerald-900 space-y-1'
+        : 'rounded-xl p-2.5 text-xs font-medium border bg-rose-50 border-rose-200 text-rose-900 space-y-1';
+      box.innerHTML = results.map(line => `<div>${escapeHtml(line)}</div>`).join('');
     }
 
     function closeApiModal() {
@@ -2858,178 +3103,28 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       showToast('Gemini AI გამოირთო');
     }
 
-    function exportBackupJSON() {
-      const backup = {
-        version: 1,
-        exportedAt: new Date().toISOString(),
-        texts: state.texts,
-        savedWords: state.savedWords
-      };
-      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `LiesTexteEinfach_Backup_${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      showToast('სარეზერვო ასლი ჩამოიტვირთა');
-    }
-
-    function triggerImportBackup() {
-      document.getElementById('backupFileInput')?.click();
-    }
-
-    function handleImportBackupFile(e) {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        try {
-          const parsed = JSON.parse(ev.target?.result || '{}');
-          if (Array.isArray(parsed.texts)) {
-            parsed.texts.forEach(t => {
-              if (t && t.id && t.title && t.content && !state.texts.some(x => x.id === t.id)) {
-                if (state.texts.length < LIMITS.MAX_TEXTS) {
-                  state.texts.push(t);
-                }
-              }
-            });
-          }
-          if (parsed.savedWords && typeof parsed.savedWords === 'object') {
-            Object.entries(parsed.savedWords).forEach(([k, v]) => {
-              if (v && v.occId && Object.keys(state.savedWords).length < LIMITS.MAX_SAVED_WORDS) {
-                state.savedWords[k] = v;
-              }
-            });
-          }
-          saveState();
-          renderReader();
-          renderDrawerWordList();
-          showToast('სარეზერვო ასლი წარმატებით აღდგა');
-        } catch (err) {
-          showToast('ფაილის წაკითხვა ვერ მოხერხდა');
-        }
-        e.target.value = '';
-      };
-      reader.readAsText(file);
-    }
-
-    // =========================================================================
-    // 10. GLOBAL EVENT LISTENERS & BOOTSTRAP
-    // =========================================================================
-    document.addEventListener('click', (e) => {
-      const token = e.target.closest('.word-token');
-      if (token) {
-        const sel = window.getSelection();
-        if (sel && !sel.isCollapsed && sel.toString().trim().includes(' ')) {
-          return;
-        }
-        openWordAnalysis(token, false);
+    async function testAiApiKeys() {
+      const box = document.getElementById('apiTestResultBox');
+      const rawVal = (document.getElementById('geminiApiKeyInput')?.value || '').trim();
+      if (!box) return;
+      box.classList.remove('hidden');
+      if (!rawVal) {
+        box.className = 'mt-2 p-2.5 rounded-xl text-xs font-medium bg-amber-50 border border-amber-200 text-amber-900';
+        box.textContent = '⚠️ გასაღების ველი ცარიელია — ჩასვით AIza... ან gsk_... გასაღები.';
         return;
       }
-
-      const pop = document.getElementById('wordPopover');
-      if (pop && pop.classList.contains('popover-visible') && !pop.contains(e.target)) {
-        const sel = window.getSelection();
-        if (!sel || sel.isCollapsed) {
-          closePopover();
-        }
-      }
-    });
-
-    document.addEventListener('mouseup', () => {
-      setTimeout(handleTextSelectionPopover, 10);
-    });
-
-    document.addEventListener('touchend', () => {
-      setTimeout(handleTextSelectionPopover, 60);
-    });
-
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        closePopover();
-        closeNewTextModal();
-        closeApiModal();
-        closeVocabDrawer();
-        closeFlashcardsModal();
-        closeAccountModal();
-      }
-    });
-
-    loadState();
-    trackUniqueVisitor();
-    updateApiStatusPill();
-    renderReader();
-  </script>
-
-  <!-- FIREBASE AUTH & CLOUD FIRESTORE WORKSPACE SYNC -->
-  <script type="module">
-    import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
-    import {
-      getAuth,
-      GoogleAuthProvider,
-      signInWithPopup,
-      signInWithRedirect,
-      getRedirectResult,
-      onAuthStateChanged,
-      signOut
-    } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
-    import {
-      getFirestore,
-      doc,
-      getDoc,
-      setDoc,
-      runTransaction,
-      serverTimestamp
-    } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
-
-    const firebaseConfig = {
-      apiKey: "AIzaSyAZhZHy1RZi4qPWMb-4N3gUPhW_M-J-F64",
-      authDomain: "liestexteeinfach.firebaseapp.com",
-      projectId: "liestexteeinfach",
-      storageBucket: "liestexteeinfach.firebasestorage.app",
-      messagingSenderId: "840033881010",
-      appId: "1:840033881010:web:80a61957229dc811df098b"
-    };
-
-    const cloud = {
-      enabled: false,
-      app: null,
-      auth: null,
-      db: null,
-      provider: null,
-      user: null,
-      syncTimer: null,
-      inFlight: false,
-      dirtyAfterFlight: false,
-      initialHydrated: false
-    };
-
-    function isFirebaseConfigured() {
-      return (
-        firebaseConfig &&
-        typeof firebaseConfig.apiKey === 'string' &&
-        firebaseConfig.apiKey.length > 10 &&
-        !firebaseConfig.apiKey.includes('PASTE_')
-      );
-    }
-
-    function setSyncStatus(text) {
-      const el = document.getElementById('accountSyncStatus');
-      if (el) el.textContent = text;
-    }
-
-    function setSetupNotice(text) {
-      const el = document.getElementById('accountSetupNotice');
-      if (!el) return;
-      if (text) {
-        el.textContent = text;
-        el.classList.remove('hidden');
-      } else {
-        el.textContent = '';
-        el.classList.add('hidden');
+      state.geminiKey = rawVal;
+      saveState();
+      updateApiStatusPill();
+      box.className = 'mt-2 p-2.5 rounded-xl text-xs font-medium bg-slate-100 text-slate-700';
+      box.textContent = 'მოწმდება API გასაღები...';
+      try {
+        const res = await callGeminiWithFallbackModels('Return ONLY JSON: {"ok": true, "engine": "ready"}', new AbortController().signal);
+        box.className = 'mt-2 p-2.5 rounded-xl text-xs font-semibold bg-emerald-50 border border-emerald-200 text-emerald-900';
+        box.textContent = `✅ წარმატება! მუშაობს: ${res._engine === 'groq' ? '⚡ Groq AI' : '✨ Gemini AI'}`;
+      } catch (err) {
+        box.className = 'mt-2 p-2.5 rounded-xl text-xs font-semibold bg-rose-50 border border-rose-200 text-rose-900';
+        box.textContent = `❌ შეცდომა: ${err?.message || 'გასაღები ვერ დადასტურდა'}`;
       }
     }
 
@@ -3063,6 +3158,73 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       }
     }
 
+    function cleanSentenceKey(str) {
+      return String(str || '').replace(/\s+/g, ' ').trim();
+    }
+
+    function exportBackupJSON() {
+      const payload = {
+        app: 'LiesTexteEinfach.ge',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        texts: state.texts,
+        activeTextId: state.activeTextId,
+        savedWords: state.savedWords,
+        aiCache: state.aiCache
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `LiesTexteEinfach_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('სარეზერვო ასლი შენახულია');
+    }
+
+    function triggerImportBackup() {
+      const inp = document.getElementById('backupFileInput');
+      if (inp) {
+        inp.value = '';
+        inp.click();
+      }
+    }
+
+    function handleImportBackupFile(event) {
+      const file = event.target?.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(String(reader.result || '{}'));
+          if (Array.isArray(data.texts) && data.texts.length > 0) {
+            state.texts = data.texts;
+            if (!state.texts.some(t => t.id === WELCOME_TEXT.id)) {
+              state.texts.unshift(WELCOME_TEXT);
+            }
+          }
+          if (data.savedWords && typeof data.savedWords === 'object') {
+            state.savedWords = { ...state.savedWords, ...data.savedWords };
+          }
+          if (data.aiCache && typeof data.aiCache === 'object') {
+            state.aiCache = { ...state.aiCache, ...data.aiCache };
+          }
+          if (data.activeTextId && state.texts.some(t => t.id === data.activeTextId)) {
+            state.activeTextId = data.activeTextId;
+          }
+          saveState();
+          renderReader();
+          renderDrawerWordList();
+          showToast('სარეზერვო ასლი წარმატებით აღდგა');
+        } catch (err) {
+          showToast('ფაილის წაკითხვა ვერ მოხერხდა');
+        }
+      };
+      reader.readAsText(file);
+    }
+
     window.openAccountModal = function () {
       const modal = document.getElementById('accountModal');
       if (modal) modal.classList.remove('hidden');
@@ -3073,372 +3235,104 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       if (modal) modal.classList.add('hidden');
     };
 
-    function sanitizeTexts(texts) {
-      if (!Array.isArray(texts)) return [WELCOME_TEXT];
-      const cleaned = texts
-        .filter((t) => t && typeof t.id === 'string' && typeof t.title === 'string' && typeof t.content === 'string')
-        .map((t) => ({
-          id: t.id,
-          title: t.title,
-          content: t.content,
-          updatedAt: Number(t.updatedAt || 0) || 0
-        }));
-      if (!cleaned.some((t) => t.id === WELCOME_TEXT.id)) {
-        cleaned.unshift(WELCOME_TEXT);
-      }
-      return cleaned;
+    const cloud = {
+      enabled: false,
+      app: null,
+      auth: null,
+      db: null,
+      provider: null,
+      user: null,
+      initialHydrated: false,
+      inFlight: false,
+      dirtyAfterFlight: false,
+      syncTimer: null
+    };
+
+    function isFirebaseConfigured() {
+      return typeof window.FIREBASE_CONFIG === 'object' &&
+        window.FIREBASE_CONFIG !== null &&
+        typeof window.FIREBASE_CONFIG.apiKey === 'string' &&
+        window.FIREBASE_CONFIG.apiKey.length > 10;
     }
 
-    function mergeTextCollections(localTexts, remoteTexts, deletedTextIds) {
-      const deleted = deletedTextIds || {};
-      const byId = new Map();
-
-      sanitizeTexts(remoteTexts).forEach((t) => {
-        if (t.id !== WELCOME_TEXT.id && (deleted[t.id] || 0) >= (t.updatedAt || 0)) return;
-        byId.set(t.id, t);
-      });
-
-      sanitizeTexts(localTexts).forEach((t) => {
-        if (t.id !== WELCOME_TEXT.id && (deleted[t.id] || 0) >= (t.updatedAt || 0)) return;
-        const existing = byId.get(t.id);
-        if (!existing || (t.updatedAt || 0) >= (existing.updatedAt || 0)) {
-          byId.set(t.id, t);
-        }
-      });
-
-      const merged = Array.from(byId.values());
-      if (!merged.some((t) => t.id === WELCOME_TEXT.id)) {
-        merged.unshift(WELCOME_TEXT);
-      }
-      return merged;
-    }
-
-    function mergeWordDictionaries(localWords, remoteWords, deletedWordIds) {
-      const deleted = deletedWordIds || {};
-      const merged = {};
-      const allKeys = new Set([
-        ...Object.keys(remoteWords || {}),
-        ...Object.keys(localWords || {})
-      ]);
-
-      allKeys.forEach((occId) => {
-        const l = localWords ? localWords[occId] : null;
-        const r = remoteWords ? remoteWords[occId] : null;
-        const delTs = deleted[occId] || 0;
-        const lTs = l ? Number(l.updatedAt || 0) || 0 : 0;
-        const rTs = r ? Number(r.updatedAt || 0) || 0 : 0;
-        const winner = l && (!r || lTs >= rTs) ? l : r;
-        const winnerTs = Math.max(lTs, rTs);
-
-        if (winner && winnerTs > delTs) {
-          merged[occId] = { ...winner, updatedAt: winnerTs };
-        }
-      });
-
-      return merged;
-    }
-
-    function mergeDeletionMaps(localMap, remoteMap) {
-      const merged = { ...(remoteMap || {}) };
-      Object.entries(localMap || {}).forEach(([id, ts]) => {
-        const num = Number(ts || 0) || 0;
-        if (num > (merged[id] || 0)) {
-          merged[id] = num;
-        }
-      });
-      return merged;
-    }
-
-    function writeMergedSnapshotToLocalStorage() {
-      try {
-        localStorage.setItem(KEYS.TEXTS, JSON.stringify(state.texts));
-        localStorage.setItem(KEYS.ACTIVE_TEXT, state.activeTextId);
-        localStorage.setItem(KEYS.SAVED_WORDS, JSON.stringify(state.savedWords));
-        localStorage.setItem(KEYS.AI_CACHE, JSON.stringify(state.aiCache));
-        localStorage.setItem(KEYS.ACTIVE_TEXT_UPDATED_AT, String(state.activeTextUpdatedAt || 0));
-        localStorage.setItem(KEYS.DELETED_TEXT_IDS, JSON.stringify(state.deletedTextIds || {}));
-        localStorage.setItem(KEYS.DELETED_WORD_IDS, JSON.stringify(state.deletedWordIds || {}));
-      } catch (err) {
-        console.warn('Local snapshot write error:', err);
+    function setSetupNotice(msg) {
+      const el = document.getElementById('accountSetupNotice');
+      if (!el) return;
+      if (msg) {
+        el.textContent = msg;
+        el.classList.remove('hidden');
+      } else {
+        el.textContent = '';
+        el.classList.add('hidden');
       }
     }
 
-    async function hydrateAndMergeFromCloud(user) {
-      if (!cloud.enabled || !user) return;
-      setSyncStatus('მიმდინარეობს მონაცემების სინქრონიზაცია...');
+    function setSyncStatus(msg) {
+      const el = document.getElementById('accountSyncStatus');
+      if (el) el.textContent = msg;
+    }
 
-      const previousOwner = localStorage.getItem(KEYS.ACCOUNT_OWNER_UID);
-      if (previousOwner && previousOwner !== user.uid) {
-        state.texts = [WELCOME_TEXT];
-        state.activeTextId = WELCOME_TEXT.id;
-        state.activeTextUpdatedAt = 0;
-        state.savedWords = {};
-        state.aiCache = {};
-        state.deletedTextIds = {};
-        state.deletedWordIds = {};
-      }
-      localStorage.setItem(KEYS.ACCOUNT_OWNER_UID, user.uid);
+    window.signInWithGoogle = function () {
+      setSetupNotice('Google-ით სინქრონიზაცია აქტიურდება Firebase კონფიგურაციის მიბმის შემდეგ. მანამდე ყველა მონაცემი ავტომატურად ინახება ამ ბრაუზერში.');
+    };
 
-      const mainRef = doc(cloud.db, 'users', user.uid, 'workspace', 'main');
-      const vocabRef = doc(cloud.db, 'users', user.uid, 'workspace', 'vocabulary');
-      const cacheRef = doc(cloud.db, 'users', user.uid, 'workspace', 'aiCache');
+    window.signOutFromApp = function () {
+      updateAuthUI(null);
+      showToast('ანგარიშიდან გამოხვედით');
+    };
 
-      const [mainSnap, vocabSnap, cacheSnap] = await Promise.all([
-        getDoc(mainRef),
-        getDoc(vocabRef),
-        getDoc(cacheRef)
-      ]);
-
-      const remoteMain = mainSnap.exists() ? mainSnap.data() : {};
-      const remoteVocab = vocabSnap.exists() ? vocabSnap.data() : {};
-      const remoteCache = cacheSnap.exists() ? cacheSnap.data() : {};
-
-      const deletedTextIds = mergeDeletionMaps(state.deletedTextIds, remoteMain.deletedTextIds);
-      const deletedWordIds = mergeDeletionMaps(state.deletedWordIds, remoteVocab.deletedWordIds);
-      const mergedTexts = mergeTextCollections(state.texts, remoteMain.texts, deletedTextIds);
-      const mergedWords = mergeWordDictionaries(state.savedWords, remoteVocab.savedWords, deletedWordIds);
-      const mergedCache = { ...(remoteCache.entries || {}), ...(state.aiCache || {}) };
-
-      const remoteActiveTs = Number(remoteMain.activeTextUpdatedAt || 0) || 0;
-      const localActiveTs = Number(state.activeTextUpdatedAt || 0) || 0;
-      let nextActiveId = localActiveTs >= remoteActiveTs ? state.activeTextId : remoteMain.activeTextId;
-      if (!mergedTexts.some((t) => t.id === nextActiveId)) {
-        nextActiveId = mergedTexts[0]?.id || WELCOME_TEXT.id;
-      }
-
-      state.texts = mergedTexts;
-      state.activeTextId = nextActiveId;
-      state.activeTextUpdatedAt = Math.max(localActiveTs, remoteActiveTs);
-      state.savedWords = mergedWords;
-      state.aiCache = mergedCache;
-      state.deletedTextIds = deletedTextIds;
-      state.deletedWordIds = deletedWordIds;
-
-      writeMergedSnapshotToLocalStorage();
+    // Initialize Application & Event Listeners
+    document.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      trackUniqueVisitor();
+      updateApiStatusPill();
       renderReader();
-      if (typeof renderDrawerWordList === 'function') {
-        renderDrawerWordList();
-      }
+      renderAiQuotaDashboard();
 
-      cloud.initialHydrated = true;
-      await pushWorkspaceToCloud(true);
-    }
-
-    async function pushWorkspaceToCloud(force = false) {
-      if (!cloud.enabled || !cloud.user) return;
-      if (!cloud.initialHydrated && !force) return;
-
-      if (cloud.inFlight) {
-        cloud.dirtyAfterFlight = true;
-        return;
-      }
-
-      cloud.inFlight = true;
-      cloud.dirtyAfterFlight = false;
-      setSyncStatus('ინახება ღრუბელში...');
-
-      const uid = cloud.user.uid;
-      const mainRef = doc(cloud.db, 'users', uid, 'workspace', 'main');
-      const vocabRef = doc(cloud.db, 'users', uid, 'workspace', 'vocabulary');
-      const cacheRef = doc(cloud.db, 'users', uid, 'workspace', 'aiCache');
-
-      try {
-        await runTransaction(cloud.db, async (tx) => {
-          const [mainSnap, vocabSnap, cacheSnap] = await Promise.all([
-            tx.get(mainRef),
-            tx.get(vocabRef),
-            tx.get(cacheRef)
-          ]);
-
-          const remoteMain = mainSnap.exists() ? mainSnap.data() : {};
-          const remoteVocab = vocabSnap.exists() ? vocabSnap.data() : {};
-          const remoteCache = cacheSnap.exists() ? cacheSnap.data() : {};
-
-          const deletedTextIds = mergeDeletionMaps(state.deletedTextIds, remoteMain.deletedTextIds);
-          const deletedWordIds = mergeDeletionMaps(state.deletedWordIds, remoteVocab.deletedWordIds);
-          const mergedTexts = mergeTextCollections(state.texts, remoteMain.texts, deletedTextIds);
-          const mergedWords = mergeWordDictionaries(state.savedWords, remoteVocab.savedWords, deletedWordIds);
-          const mergedCache = { ...(remoteCache.entries || {}), ...(state.aiCache || {}) };
-
-          const remoteActiveTs = Number(remoteMain.activeTextUpdatedAt || 0) || 0;
-          const localActiveTs = Number(state.activeTextUpdatedAt || 0) || 0;
-          let nextActiveId = localActiveTs >= remoteActiveTs ? state.activeTextId : remoteMain.activeTextId;
-          if (!mergedTexts.some((t) => t.id === nextActiveId)) {
-            nextActiveId = mergedTexts[0]?.id || WELCOME_TEXT.id;
-          }
-
-          state.texts = mergedTexts;
-          state.activeTextId = nextActiveId;
-          state.activeTextUpdatedAt = Math.max(localActiveTs, remoteActiveTs);
-          state.savedWords = mergedWords;
-          state.aiCache = mergedCache;
-          state.deletedTextIds = deletedTextIds;
-          state.deletedWordIds = deletedWordIds;
-
-          tx.set(mainRef, {
-            texts: mergedTexts,
-            activeTextId: nextActiveId,
-            activeTextUpdatedAt: state.activeTextUpdatedAt,
-            deletedTextIds,
-            schemaVersion: 1,
-            updatedAt: serverTimestamp()
-          }, { merge: true });
-
-          tx.set(vocabRef, {
-            savedWords: mergedWords,
-            deletedWordIds,
-            schemaVersion: 1,
-            updatedAt: serverTimestamp()
-          }, { merge: true });
-
-          tx.set(cacheRef, {
-            entries: mergedCache,
-            schemaVersion: 1,
-            updatedAt: serverTimestamp()
-          }, { merge: true });
-        });
-
-        writeMergedSnapshotToLocalStorage();
-        setSyncStatus('შენი ტექსტები, მონიშნული სიტყვები და პროგრესი შენახულია და სინქრონიზებულია.');
-      } catch (err) {
-        console.error('Cloud sync error:', err);
-        setSyncStatus('ონლაინ შენახვა დროებით ვერ მოხერხდა; ცვლილებები შენახულია ამ ბრაუზერში.');
-      } finally {
-        cloud.inFlight = false;
-        if (cloud.dirtyAfterFlight) {
-          scheduleCloudSync();
-        }
-      }
-    }
-
-    window.scheduleCloudSync = function () {
-      if (!cloud.enabled || !cloud.user || !cloud.initialHydrated) return;
-      clearTimeout(cloud.syncTimer);
-      cloud.syncTimer = setTimeout(() => {
-        pushWorkspaceToCloud(false);
-      }, 700);
-    };
-
-    window.signInWithGoogle = async function () {
-      if (!cloud.enabled) {
-        setSetupNotice('Google-ით შესვლა ჯერ არ არის გააქტიურებული საიტის კონფიგურაციაში.');
-        return;
-      }
-      setSetupNotice('');
-      try {
-        await signInWithPopup(cloud.auth, cloud.provider);
-      } catch (err) {
-        if (err?.code === 'auth/popup-blocked' || err?.code === 'auth/operation-not-supported-in-this-environment') {
-          await signInWithRedirect(cloud.auth, cloud.provider);
-          return;
-        }
-        if (err?.code === 'auth/popup-closed-by-user') return;
-        console.error('Google sign-in error:', err);
-        setSetupNotice('შესვლა ვერ მოხერხდა (' + (err?.code || 'შეცდომა') + '). სცადეთ ხელახლა.');
-      }
-    };
-
-    window.signOutFromApp = async function () {
-      if (!cloud.enabled || !cloud.auth) return;
-      try {
-        await pushWorkspaceToCloud(false);
-        await signOut(cloud.auth);
-        cloud.initialHydrated = false;
-        showToast('ანგარიშიდან გამოხვედით');
-      } catch (err) {
-        console.error('Sign-out error:', err);
-      }
-    };
-
-    // Shared Community Lexicon Cache (saves API quota across all users)
-    function buildSharedDocId(word, sentence, isPhrase) {
-      const raw = `${isPhrase ? 'p' : 'w'}_${normalizeGerman(word)}_${sentence.trim().slice(0, 120)}`;
-      let hash = 0;
-      for (let i = 0; i < raw.length; i++) {
-        hash = ((hash << 5) - hash + raw.charCodeAt(i)) | 0;
-      }
-      const slug = normalizeGerman(word).replace(/[^a-z0-9äöüß]/gi, '').slice(0, 24) || 'item';
-      return `${slug}_${Math.abs(hash).toString(36)}`;
-    }
-
-    window.lookupSharedLexicon = async function (word, sentence, isPhrase = false) {
-      if (!cloud.enabled || !cloud.db) return null;
-      const docId = buildSharedDocId(word, sentence, isPhrase);
-      const ref = doc(cloud.db, 'sharedLexicon', docId);
-      const snap = await getDoc(ref);
-      if (!snap.exists()) return null;
-      const d = snap.data();
-      if (!d || !d.georgianMeaning) return null;
-      return {
-        word: d.word || word,
-        baseForm: d.baseForm || word,
-        article: d.article || '',
-        partOfSpeech: d.partOfSpeech || '',
-        rektion: d.rektion || '',
-        georgianMeaning: d.georgianMeaning,
-        sentenceTranslation: d.sentenceTranslation || '',
-        grammarNote: d.grammarNote || '',
-        companionSurface: Array.isArray(d.companionSurface) ? d.companionSurface : [],
-        source: 'shared-cache'
-      };
-    };
-
-    window.saveToSharedLexicon = async function (entries, defaultSentence, isPhrase = false) {
-      if (!cloud.enabled || !cloud.db || !cloud.user || !Array.isArray(entries)) return;
-      const batchSlice = entries.slice(0, 25);
-      await Promise.all(batchSlice.map(async (item) => {
-        if (!item || !item.word || !item.georgianMeaning) return;
-        const hostSent = item._hostSentence || defaultSentence || '';
-        const docId = buildSharedDocId(item.word, hostSent, isPhrase);
-        const ref = doc(cloud.db, 'sharedLexicon', docId);
-        await setDoc(ref, {
-          word: String(item.word).slice(0, 120),
-          baseForm: String(item.baseForm || item.word).slice(0, 160),
-          article: String(item.article || '').slice(0, 16),
-          partOfSpeech: String(item.partOfSpeech || '').slice(0, 80),
-          rektion: String(item.rektion || '').slice(0, 120),
-          georgianMeaning: String(item.georgianMeaning).slice(0, 400),
-          sentenceTranslation: String(item.sentenceTranslation || '').slice(0, 800),
-          grammarNote: String(item.grammarNote || '').slice(0, 800),
-          companionSurface: Array.isArray(item.companionSurface) ? item.companionSurface.slice(0, 6) : [],
-          updatedAt: serverTimestamp()
-        }, { merge: true });
-      }));
-    };
-
-    if (isFirebaseConfigured()) {
-      try {
-        cloud.app = initializeApp(firebaseConfig);
-        cloud.auth = getAuth(cloud.app);
-        cloud.db = getFirestore(cloud.app);
-        cloud.provider = new GoogleAuthProvider();
-        cloud.provider.setCustomParameters({ prompt: 'select_account' });
-        cloud.enabled = true;
-
-        getRedirectResult(cloud.auth).catch((err) => {
-          console.warn('Redirect sign-in note:', err);
-        });
-
-        onAuthStateChanged(cloud.auth, async (user) => {
-          cloud.user = user;
-          cloud.initialHydrated = false;
-          updateAuthUI(user);
-          if (user) {
-            try {
-              await hydrateAndMergeFromCloud(user);
-              showToast('შესული ხართ: ' + (user.displayName || user.email));
-            } catch (err) {
-              console.error('Initial cloud merge failed:', err);
-              setSyncStatus('ონლაინ მონაცემების ჩატვირთვა ვერ მოხერხდა; მუშაობთ ლოკალურ ასლზე.');
-            }
+      const canvas = document.getElementById('readingCanvas');
+      if (canvas) {
+        canvas.addEventListener('click', (e) => {
+          const sel = window.getSelection();
+          if (sel && !sel.isCollapsed && sel.toString().trim().length > 1) return;
+          const tokenEl = e.target.closest('.word-token');
+          if (tokenEl) {
+            e.stopPropagation();
+            openWordAnalysis(tokenEl, false);
           }
         });
-      } catch (err) {
-        console.error('Firebase init failed:', err);
+
+        canvas.addEventListener('mouseup', () => {
+          setTimeout(handleTextSelectionPopover, 10);
+        });
+        canvas.addEventListener('touchend', () => {
+          setTimeout(handleTextSelectionPopover, 30);
+        });
       }
-    } else {
-      setSetupNotice('Firebase კონფიგურაცია ჯერ არ არის შევსებული.');
-    }
+
+      document.addEventListener('click', (e) => {
+        const pop = document.getElementById('wordPopover');
+        if (!pop || pop.classList.contains('popover-hidden')) return;
+        if (pop.contains(e.target) || e.target.closest('.word-token')) return;
+        closePopover();
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closePopover();
+          closeNewTextModal();
+          closeApiModal();
+          closeVocabDrawer();
+          closeFlashcardsModal();
+          closeAccountModal();
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        if (!state.activeSelection) return;
+        const tok = document.querySelector(`.word-token[data-occ-id="${CSS.escape(state.activeSelection.occId)}"]`);
+        if (tok) positionPopoverNearRect(tok.getBoundingClientRect());
+      });
+    });
   </script>
 </body>
 </html>

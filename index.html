@@ -1042,7 +1042,8 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
 
     function normalizeGerman(str) {
@@ -1609,7 +1610,10 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
 
         // Dynamically query available models for this key so deprecated model IDs never cause 404
         try {
-          const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`, { signal });
+          const listRes = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+            headers: { 'x-goog-api-key': apiKey },
+            signal
+          });
           if (listRes.ok) {
             const listJson = await listRes.json();
             const supported = (listJson?.models || [])
@@ -1630,7 +1634,7 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
 
         for (let mIdx = 0; mIdx < candidateModels.length; mIdx++) {
           const model = candidateModels[mIdx];
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
           try {
             const genConfig = {
@@ -1643,7 +1647,10 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
 
             const res = await fetch(url, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': apiKey
+              },
               signal,
               body: JSON.stringify({
                 contents: [{ parts: [{ text: prompt }] }],
@@ -2561,8 +2568,8 @@ Return ONLY valid JSON (all explanations in natural Georgian):
               </div>
               <div class="text-sm font-bold text-indigo-950 mt-1">${escapeHtml(w.georgianMeaning)}</div>
             </div>
-            <button onclick="removeSavedWordFromDrawer('${escapeHtml(w.occId)}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="წაშლა">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+            <button type="button" data-remove-occ="${escapeHtml(w.occId)}" class="remove-saved-word-btn p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="წაშლა">
+              <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
             </button>
           </div>
           <p class="text-xs font-serif italic text-slate-600 leading-relaxed">„${escapeHtml(w.sentence)}“</p>
@@ -2980,7 +2987,9 @@ Return ONLY valid JSON (all explanations in natural Georgian):
         try {
           let testModel = 'gemini-3.5-flash-lite';
           try {
-            const mRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(k)}`);
+            const mRes = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+              headers: { 'x-goog-api-key': k }
+            });
             if (mRes.ok) {
               const mJson = await mRes.json();
               const found = (mJson?.models || [])
@@ -2994,9 +3003,12 @@ Return ONLY valid JSON (all explanations in natural Georgian):
             }
           } catch (_) {}
 
-          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${testModel}:generateContent?key=${encodeURIComponent(k)}`, {
+          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${testModel}:generateContent`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': k
+            },
             body: JSON.stringify({ contents: [{ parts: [{ text: 'OK' }] }] })
           });
           if (r.ok) {
@@ -3110,23 +3122,96 @@ Return ONLY valid JSON (all explanations in natural Georgian):
     function handleImportBackupFile(event) {
       const file = event.target?.files?.[0];
       if (!file) return;
+      if (file.size > 5 * 1024 * 1024) {
+        showToast('ფაილი ზედმეტად დიდია (მაქს. 5MB)');
+        return;
+      }
       const reader = new FileReader();
       reader.onload = () => {
         try {
           const data = JSON.parse(String(reader.result || '{}'));
-          if (Array.isArray(data.texts) && data.texts.length > 0) {
-            state.texts = data.texts;
-            if (!state.texts.some(t => t.id === WELCOME_TEXT.id)) {
-              state.texts.unshift(WELCOME_TEXT);
+          if (!data || typeof data !== 'object' || Array.isArray(data)) {
+            throw new Error('Invalid backup root');
+          }
+
+          if (Array.isArray(data.texts)) {
+            const validTexts = data.texts
+              .filter(t => t && typeof t.id === 'string' && t.id.length <= 80 && typeof t.title === 'string' && typeof t.content === 'string')
+              .slice(0, LIMITS.MAX_TEXTS)
+              .map(t => ({
+                id: t.id,
+                title: t.title.slice(0, 200),
+                content: t.content.slice(0, LIMITS.MAX_CHARS_PER_TEXT),
+                updatedAt: typeof t.updatedAt === 'number' ? t.updatedAt : Date.now()
+              }));
+            if (validTexts.length > 0) {
+              state.texts = validTexts;
+              if (!state.texts.some(t => t.id === WELCOME_TEXT.id)) {
+                state.texts.unshift(WELCOME_TEXT);
+              }
             }
           }
-          if (data.savedWords && typeof data.savedWords === 'object') {
-            state.savedWords = { ...state.savedWords, ...data.savedWords };
+
+          if (data.savedWords && typeof data.savedWords === 'object' && !Array.isArray(data.savedWords)) {
+            const allowedColors = new Set(['yellow', 'orange', 'green']);
+            const mergedWords = { ...state.savedWords };
+            for (const [occId, w] of Object.entries(data.savedWords)) {
+              if (Object.keys(mergedWords).length >= LIMITS.MAX_SAVED_WORDS) break;
+              if (!w || typeof w !== 'object' || typeof occId !== 'string' || occId.length > 120) continue;
+              if (typeof w.word !== 'string' || typeof w.georgianMeaning !== 'string') continue;
+              if (!allowedColors.has(w.color)) continue;
+              mergedWords[occId] = {
+                occId,
+                textId: typeof w.textId === 'string' ? w.textId.slice(0, 80) : '',
+                textTitle: typeof w.textTitle === 'string' ? w.textTitle.slice(0, 200) : '',
+                sentenceIdx: Number.isFinite(w.sentenceIdx) ? w.sentenceIdx : 0,
+                tokenIdx: Number.isFinite(w.tokenIdx) ? w.tokenIdx : 0,
+                startTokenIdx: Number.isFinite(w.startTokenIdx) ? w.startTokenIdx : undefined,
+                endTokenIdx: Number.isFinite(w.endTokenIdx) ? w.endTokenIdx : undefined,
+                isPhrase: Boolean(w.isPhrase),
+                word: w.word.slice(0, 140),
+                baseForm: typeof w.baseForm === 'string' ? w.baseForm.slice(0, 180) : w.word.slice(0, 140),
+                article: typeof w.article === 'string' ? w.article.slice(0, 16) : '',
+                partOfSpeech: typeof w.partOfSpeech === 'string' ? w.partOfSpeech.slice(0, 80) : '',
+                rektion: typeof w.rektion === 'string' ? w.rektion.slice(0, 120) : '',
+                georgianMeaning: w.georgianMeaning.slice(0, 300),
+                sentence: typeof w.sentence === 'string' ? w.sentence.slice(0, 1000) : '',
+                sentenceTranslation: typeof w.sentenceTranslation === 'string' ? w.sentenceTranslation.slice(0, 1000) : '',
+                grammarNote: typeof w.grammarNote === 'string' ? w.grammarNote.slice(0, 600) : '',
+                synonyms: Array.isArray(w.synonyms) ? w.synonyms.filter(s => typeof s === 'string').slice(0, 4).map(s => s.slice(0, 80)) : [],
+                companionSurface: Array.isArray(w.companionSurface) ? w.companionSurface.filter(s => typeof s === 'string').slice(0, 4).map(s => s.slice(0, 80)) : [],
+                color: w.color,
+                updatedAt: typeof w.updatedAt === 'number' ? w.updatedAt : Date.now()
+              };
+            }
+            state.savedWords = mergedWords;
           }
-          if (data.aiCache && typeof data.aiCache === 'object') {
-            state.aiCache = { ...state.aiCache, ...data.aiCache };
+
+          if (data.aiCache && typeof data.aiCache === 'object' && !Array.isArray(data.aiCache)) {
+            const entries = Object.entries(data.aiCache).slice(0, 1600);
+            for (const [k, v] of entries) {
+              if (typeof k !== 'string' || k.length > 300) continue;
+              if (typeof v === 'string') {
+                state.aiCache[k] = v.slice(0, 1000);
+              } else if (v && typeof v === 'object' && typeof v.georgianMeaning === 'string' && v.source !== 'groq') {
+                state.aiCache[k] = {
+                  word: String(v.word || '').slice(0, 140),
+                  baseForm: String(v.baseForm || '').slice(0, 180),
+                  article: String(v.article || '').slice(0, 16),
+                  partOfSpeech: String(v.partOfSpeech || '').slice(0, 80),
+                  rektion: String(v.rektion || '').slice(0, 120),
+                  georgianMeaning: v.georgianMeaning.slice(0, 300),
+                  sentenceTranslation: String(v.sentenceTranslation || '').slice(0, 1000),
+                  grammarNote: String(v.grammarNote || '').slice(0, 600),
+                  synonyms: Array.isArray(v.synonyms) ? v.synonyms.filter(s => typeof s === 'string').slice(0, 4).map(s => s.slice(0, 80)) : [],
+                  companionSurface: Array.isArray(v.companionSurface) ? v.companionSurface.filter(s => typeof s === 'string').slice(0, 4).map(s => s.slice(0, 80)) : [],
+                  source: String(v.source || 'gemini').slice(0, 32)
+                };
+              }
+            }
           }
-          if (data.activeTextId && state.texts.some(t => t.id === data.activeTextId)) {
+
+          if (typeof data.activeTextId === 'string' && state.texts.some(t => t.id === data.activeTextId)) {
             state.activeTextId = data.activeTextId;
           }
           saveState();
@@ -3262,10 +3347,31 @@ Return ONLY valid JSON (all explanations in natural Georgian):
 
     function mergeCloudUserData(remote) {
       if (!remote || typeof remote !== 'object') return;
+      if (remote.deletedTextIds && typeof remote.deletedTextIds === 'object') {
+        Object.entries(remote.deletedTextIds).forEach(([id, ts]) => {
+          if (typeof ts === 'number' && ts > (state.deletedTextIds[id] || 0)) {
+            state.deletedTextIds[id] = ts;
+          }
+        });
+      }
+      if (remote.deletedWordIds && typeof remote.deletedWordIds === 'object') {
+        Object.entries(remote.deletedWordIds).forEach(([id, ts]) => {
+          if (typeof ts === 'number' && ts > (state.deletedWordIds[id] || 0)) {
+            state.deletedWordIds[id] = ts;
+          }
+        });
+      }
+
       if (Array.isArray(remote.texts)) {
-        const byId = new Map(state.texts.map(t => [t.id, t]));
+        const byId = new Map(
+          state.texts
+            .filter(t => !state.deletedTextIds[t.id] || (t.updatedAt || 0) > state.deletedTextIds[t.id])
+            .map(t => [t.id, t])
+        );
         remote.texts.forEach(rt => {
-          if (!rt || !rt.id || state.deletedTextIds[rt.id]) return;
+          if (!rt || !rt.id) return;
+          const delTs = state.deletedTextIds[rt.id] || 0;
+          if (delTs && (rt.updatedAt || 0) <= delTs) return;
           const local = byId.get(rt.id);
           if (!local || (rt.updatedAt || 0) >= (local.updatedAt || 0)) {
             byId.set(rt.id, rt);
@@ -3279,8 +3385,16 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       }
 
       if (remote.savedWords && typeof remote.savedWords === 'object') {
+        Object.keys(state.savedWords).forEach(occId => {
+          const delTs = state.deletedWordIds[occId] || 0;
+          if (delTs && (state.savedWords[occId]?.updatedAt || 0) <= delTs) {
+            delete state.savedWords[occId];
+          }
+        });
         Object.entries(remote.savedWords).forEach(([occId, rw]) => {
-          if (!rw || state.deletedWordIds[occId]) return;
+          if (!rw) return;
+          const delTs = state.deletedWordIds[occId] || 0;
+          if (delTs && (rw.updatedAt || 0) <= delTs) return;
           const lw = state.savedWords[occId];
           if (!lw || (rw.updatedAt || 0) >= (lw.updatedAt || 0)) {
             state.savedWords[occId] = rw;
@@ -3318,10 +3432,17 @@ Return ONLY valid JSON (all explanations in natural Georgian):
             localStorage.setItem(KEYS.TEXTS, JSON.stringify(state.texts));
             localStorage.setItem(KEYS.ACTIVE_TEXT, state.activeTextId);
             localStorage.setItem(KEYS.SAVED_WORDS, JSON.stringify(state.savedWords));
+            localStorage.setItem(KEYS.DELETED_TEXT_IDS, JSON.stringify(state.deletedTextIds || {}));
+            localStorage.setItem(KEYS.DELETED_WORD_IDS, JSON.stringify(state.deletedWordIds || {}));
           } catch (_) {}
           renderReader();
           renderDrawerWordList();
         }
+
+        const pruneDeleted = (obj) => {
+          const entries = Object.entries(obj || {}).slice(-500);
+          return Object.fromEntries(entries);
+        };
 
         await setDoc(userDocRef, {
           email: cloud.user.email || '',
@@ -3330,6 +3451,8 @@ Return ONLY valid JSON (all explanations in natural Georgian):
           activeTextId: state.activeTextId,
           activeTextUpdatedAt: state.activeTextUpdatedAt || Date.now(),
           savedWords: state.savedWords,
+          deletedTextIds: pruneDeleted(state.deletedTextIds),
+          deletedWordIds: pruneDeleted(state.deletedWordIds),
           updatedAt: Date.now()
         }, { merge: true });
 
@@ -3448,6 +3571,16 @@ Return ONLY valid JSON (all explanations in natural Georgian):
 
         canvas.addEventListener('touchend', () => {
           setTimeout(handleTextSelectionPopover, 30);
+        });
+      }
+
+      const drawerList = document.getElementById('drawerWordsList');
+      if (drawerList) {
+        drawerList.addEventListener('click', (e) => {
+          const btn = e.target.closest('.remove-saved-word-btn');
+          if (btn && btn.dataset.removeOcc) {
+            removeSavedWordFromDrawer(btn.dataset.removeOcc);
+          }
         });
       }
 

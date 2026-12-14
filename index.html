@@ -3445,80 +3445,337 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       }
     }
 
-    async function syncWithCloudNow() {
+    // =========================================================================
+    // CLOUD SYNC v2 — თითო სიტყვა / ტექსტი = ცალკე Firestore დოკუმენტი
+    // =========================================================================
+    const CLOUD_SCHEMA_VERSION = 2;
+    const CLOUD_BATCH_SIZE = 400;
+    const CLOUD_PULL_OVERLAP_MS = 2 * 60 * 1000;
+    const CLOUD_TOMBSTONE_MAX_AGE_MS = 60 * 24 * 60 * 60 * 1000;
+    const CLOUD_PULL_THROTTLE_MS = 60 * 1000;
+    const CLOUD_PULL_INTERVAL_MS = 5 * 60 * 1000;
+    const CLOUD_LAST_PULL_KEY = 'lte_cloud_last_pull_v2';
+    const CLOUD_LAST_PUSH_KEY = 'lte_cloud_last_push_v2';
+
+    function cloudLocalKey(name) { return `${name}_${cloud.user.uid}`; }
+    function cloudReadNum(name) {
+      try { return Number(localStorage.getItem(cloudLocalKey(name)) || '0') || 0; } catch (_) { return 0; }
+    }
+    function cloudWriteNum(name, value) {
+      try { localStorage.setItem(cloudLocalKey(name), String(value)); } catch (_) {}
+    }
+
+    function persistLocalState() {
+      try {
+        localStorage.setItem(KEYS.TEXTS, JSON.stringify(state.texts));
+        localStorage.setItem(KEYS.ACTIVE_TEXT, state.activeTextId);
+        localStorage.setItem(KEYS.SAVED_WORDS, JSON.stringify(state.savedWords));
+        localStorage.setItem(KEYS.ACTIVE_TEXT_UPDATED_AT, String(state.activeTextUpdatedAt || 0));
+        localStorage.setItem(KEYS.DELETED_TEXT_IDS, JSON.stringify(state.deletedTextIds || {}));
+        localStorage.setItem(KEYS.DELETED_WORD_IDS, JSON.stringify(state.deletedWordIds || {}));
+      } catch (_) {}
+    }
+
+    function cloudStr(v, max) { return String(v == null ? '' : v).slice(0, max); }
+    function cloudStrList(v, n, max) {
+      return Array.isArray(v) ? v.filter(s => typeof s === 'string').slice(0, n).map(s => s.slice(0, max)) : [];
+    }
+    function cloudNum(v) { return Number.isFinite(v) ? v : 0; }
+
+    function wordToCloud(w) {
+      const c = {
+        occId: cloudStr(w.occId, 300),
+        textId: cloudStr(w.textId, 80),
+        textTitle: cloudStr(w.textTitle, 200),
+        sentenceIdx: cloudNum(w.sentenceIdx),
+        tokenIdx: cloudNum(w.tokenIdx),
+        isPhrase: Boolean(w.isPhrase),
+        word: cloudStr(w.word, 140),
+        baseForm: cloudStr(w.baseForm, 180),
+        article: cloudStr(w.article, 16),
+        partOfSpeech: cloudStr(w.partOfSpeech, 80),
+        rektion: cloudStr(w.rektion, 120),
+        georgianMeaning: cloudStr(w.georgianMeaning, 300),
+        sentence: cloudStr(w.sentence, 1000),
+        sentenceTranslation: cloudStr(w.sentenceTranslation, 1000),
+        grammarNote: cloudStr(w.grammarNote, 600),
+        synonyms: cloudStrList(w.synonyms, 4, 80),
+        companionSurface: cloudStrList(w.companionSurface, 4, 80),
+        color: w.color,
+        updatedAt: cloudNum(w.updatedAt) || Date.now()
+      };
+      if (Number.isFinite(w.startTokenIdx)) c.startTokenIdx = w.startTokenIdx;
+      if (Number.isFinite(w.endTokenIdx)) c.endTokenIdx = w.endTokenIdx;
+      return c;
+    }
+
+    function wordFromCloud(r) {
+      const { syncedAt, deleted, ...rest } = r;
+      return rest;
+    }
+
+    async function pullFromCloud(uid) {
+      const { collection, query, where, getDocs, Timestamp } = cloud.fs;
+      const lastPull = cloudReadNum(CLOUD_LAST_PULL_KEY);
+      const since = Timestamp.fromMillis(Math.max(0, lastPull - CLOUD_PULL_OVERLAP_MS));
+      const [wSnap, tSnap] = await Promise.all([
+        getDocs(query(collection(cloud.db, 'users', uid, 'words'), where('syncedAt', '>', since))),
+        getDocs(query(collection(cloud.db, 'users', uid, 'texts'), where('syncedAt', '>', since)))
+      ]);
+
+      cloud.pulledStamp = cloud.pulledStamp || new Map();
+      let changed = false;
+      let maxSynced = lastPull;
+      const track = (r) => {
+        const ms = r.syncedAt && r.syncedAt.toMillis ? r.syncedAt.toMillis() : 0;
+        if (ms > maxSynced) maxSynced = ms;
+      };
+
+      tSnap.forEach((d) => {
+        const r = d.data();
+        track(r);
+        const id = r.id;
+        if (!id || id === WELCOME_TEXT.id) return;
+        const rts = r.updatedAt || 0;
+        cloud.pulledStamp.set('t:' + id, rts);
+        const local = state.texts.find(t => t.id === id);
+        const localDel = state.deletedTextIds[id] || 0;
+
+        if (r.deleted) {
+          if (local && (local.updatedAt || 0) <= rts) {
+            state.texts = state.texts.filter(t => t.id !== id);
+            changed = true;
+          }
+          if (rts > localDel) state.deletedTextIds[id] = rts;
+          return;
+        }
+        if (localDel && rts <= localDel) return;
+        if (!local) {
+          state.texts.push({ id, title: r.title || '', content: r.content || '', updatedAt: rts });
+          delete state.deletedTextIds[id];
+          changed = true;
+        } else if (rts > (local.updatedAt || 0)) {
+          local.title = r.title || local.title;
+          local.content = r.content || local.content;
+          local.updatedAt = rts;
+          changed = true;
+        }
+      });
+
+      wSnap.forEach((d) => {
+        const r = d.data();
+        track(r);
+        const occId = r.occId;
+        if (!occId) return;
+        const rts = r.updatedAt || 0;
+        cloud.pulledStamp.set('w:' + occId, rts);
+        const local = state.savedWords[occId];
+        const localDel = state.deletedWordIds[occId] || 0;
+
+        if (r.deleted) {
+          if (local && (local.updatedAt || 0) <= rts) {
+            delete state.savedWords[occId];
+            changed = true;
+          }
+          if (rts > localDel) state.deletedWordIds[occId] = rts;
+          return;
+        }
+        if (localDel && rts <= localDel) return;
+        if (!local || rts > (local.updatedAt || 0)) {
+          state.savedWords[occId] = wordFromCloud(r);
+          delete state.deletedWordIds[occId];
+          changed = true;
+        }
+      });
+
+      cloudWriteNum(CLOUD_LAST_PULL_KEY, maxSynced);
+      cloud.lastPullAt = Date.now();
+
+      if (changed) {
+        if (!state.texts.some(t => t.id === state.activeTextId)) {
+          state.activeTextId = state.texts[0] ? state.texts[0].id : WELCOME_TEXT.id;
+        }
+        persistLocalState();
+        renderReader();
+        renderDrawerWordList();
+      }
+      return changed;
+    }
+
+    function mergeCloudMeta(data) {
+      if (!data || !data.activeTextId) return false;
+      if ((data.activeTextUpdatedAt || 0) > (state.activeTextUpdatedAt || 0) &&
+          state.texts.some(t => t.id === data.activeTextId)) {
+        state.activeTextId = data.activeTextId;
+        state.activeTextUpdatedAt = data.activeTextUpdatedAt;
+        return true;
+      }
+      return false;
+    }
+
+    async function pushToCloud(uid, { force = false, migrate = false } = {}) {
+      const { doc, setDoc, writeBatch, serverTimestamp, deleteField } = cloud.fs;
+      const startedAt = Date.now();
+      const since = force ? -1 : cloudReadNum(CLOUD_LAST_PUSH_KEY);
+      const tombFloor = startedAt - CLOUD_TOMBSTONE_MAX_AGE_MS;
+      const stamp = cloud.pulledStamp || new Map();
+      const ops = [];
+
+      const wordRef = (id) => doc(cloud.db, 'users', uid, 'words', encodeURIComponent(id));
+      const textRef = (id) => doc(cloud.db, 'users', uid, 'texts', encodeURIComponent(id));
+
+      Object.values(state.savedWords).forEach((w) => {
+        if (!w || !w.occId || !w.color) return;
+        const ts = w.updatedAt || 0;
+        if (!force && ts <= since) return;
+        if (stamp.get('w:' + w.occId) === ts) return;
+        ops.push({ ref: wordRef(w.occId), data: { ...wordToCloud(w), syncedAt: serverTimestamp() } });
+      });
+
+      Object.entries(state.deletedWordIds || {}).forEach(([occId, ts]) => {
+        if (typeof ts !== 'number' || state.savedWords[occId]) return;
+        if (force ? ts < tombFloor : ts <= since) return;
+        if (stamp.get('w:' + occId) === ts) return;
+        ops.push({
+          ref: wordRef(occId),
+          data: { occId: cloudStr(occId, 300), updatedAt: ts, syncedAt: serverTimestamp(), deleted: true }
+        });
+      });
+
+      state.texts.forEach((t) => {
+        if (!t || !t.id || t.id === WELCOME_TEXT.id) return;
+        if (force && !t.updatedAt) t.updatedAt = startedAt;
+        const ts = t.updatedAt || 0;
+        if (!force && ts <= since) return;
+        if (stamp.get('t:' + t.id) === ts) return;
+        ops.push({
+          ref: textRef(t.id),
+          data: {
+            id: cloudStr(t.id, 80),
+            title: cloudStr(t.title, 200),
+            content: cloudStr(t.content, LIMITS.MAX_CHARS_PER_TEXT),
+            updatedAt: ts,
+            syncedAt: serverTimestamp()
+          }
+        });
+      });
+
+      Object.entries(state.deletedTextIds || {}).forEach(([id, ts]) => {
+        if (typeof ts !== 'number' || state.texts.some(t => t.id === id)) return;
+        if (force ? ts < tombFloor : ts <= since) return;
+        if (stamp.get('t:' + id) === ts) return;
+        ops.push({
+          ref: textRef(id),
+          data: { id: cloudStr(id, 80), updatedAt: ts, syncedAt: serverTimestamp(), deleted: true }
+        });
+      });
+
+      for (let i = 0; i < ops.length; i += CLOUD_BATCH_SIZE) {
+        const batch = writeBatch(cloud.db);
+        ops.slice(i, i + CLOUD_BATCH_SIZE).forEach(op => batch.set(op.ref, op.data));
+        await batch.commit();
+      }
+
+      const metaDirty = migrate || (state.activeTextUpdatedAt || 0) > since;
+      if (metaDirty) {
+        const meta = {
+          email: cloud.user.email || '',
+          displayName: cloud.user.displayName || '',
+          activeTextId: state.activeTextId,
+          activeTextUpdatedAt: state.activeTextUpdatedAt || 0,
+          schemaVersion: CLOUD_SCHEMA_VERSION,
+          updatedAt: startedAt
+        };
+        if (migrate) {
+          meta.texts = deleteField();
+          meta.savedWords = deleteField();
+          meta.deletedTextIds = deleteField();
+          meta.deletedWordIds = deleteField();
+        }
+        await setDoc(doc(cloud.db, 'users', uid), meta, { merge: true });
+      }
+
+      cloudWriteNum(CLOUD_LAST_PUSH_KEY, startedAt - 1);
+      return ops.length;
+    }
+
+    async function syncWithCloudNow(opts = {}) {
       if (!cloud.enabled || !cloud.user || !cloud.db || !cloud.fs) return;
       if (cloud.inFlight) {
         cloud.dirtyAfterFlight = true;
+        if (opts.pull) cloud.pullAfterFlight = true;
         return;
       }
       cloud.inFlight = true;
+      const uid = cloud.user.uid;
       setSyncStatus('სინქრონიზაცია...');
-      const { doc, getDoc, setDoc } = cloud.fs;
-      const userDocRef = doc(cloud.db, 'users', cloud.user.uid);
 
       try {
+        const { doc, getDoc } = cloud.fs;
+        let migrate = false;
+        let metaData = null;
+
         if (!cloud.initialHydrated) {
-          const snap = await getDoc(userDocRef);
-          if (snap.exists()) {
-            mergeCloudUserData(snap.data());
+          const snap = await getDoc(doc(cloud.db, 'users', uid));
+          metaData = snap.exists() ? snap.data() : null;
+          migrate = !metaData || (metaData.schemaVersion || 0) < CLOUD_SCHEMA_VERSION;
+          if (metaData && migrate) {
+            mergeCloudUserData(metaData);
+            persistLocalState();
+            renderReader();
+            renderDrawerWordList();
           }
-          cloud.initialHydrated = true;
-          try {
-            localStorage.setItem(KEYS.TEXTS, JSON.stringify(state.texts));
-            localStorage.setItem(KEYS.ACTIVE_TEXT, state.activeTextId);
-            localStorage.setItem(KEYS.SAVED_WORDS, JSON.stringify(state.savedWords));
-            localStorage.setItem(KEYS.DELETED_TEXT_IDS, JSON.stringify(state.deletedTextIds || {}));
-            localStorage.setItem(KEYS.DELETED_WORD_IDS, JSON.stringify(state.deletedWordIds || {}));
-          } catch (_) {}
-          renderReader();
-          renderDrawerWordList();
         }
 
-        const pruneDeleted = (obj) => {
-          const entries = Object.entries(obj || {}).slice(-300);
-          return Object.fromEntries(entries);
-        };
-
-        const payload = {
-          email: cloud.user.email || '',
-          displayName: cloud.user.displayName || '',
-          texts: state.texts,
-          activeTextId: state.activeTextId,
-          activeTextUpdatedAt: state.activeTextUpdatedAt || Date.now(),
-          savedWords: state.savedWords,
-          deletedTextIds: pruneDeleted(state.deletedTextIds),
-          deletedWordIds: pruneDeleted(state.deletedWordIds),
-          updatedAt: Date.now()
-        };
-
-        const approxBytes = new Blob([JSON.stringify(payload)]).size;
-        if (approxBytes > 950000) {
-          setSyncStatus('მონაცემების ზომა უახლოვდება ღრუბლის 1MB ლიმიტს — წაშალეთ ძველი ტექსტები.');
-          return;
+        if (!cloud.initialHydrated || opts.pull) {
+          await pullFromCloud(uid);
+          if (metaData && !migrate && mergeCloudMeta(metaData)) {
+            persistLocalState();
+            renderReader();
+          }
         }
 
-        await setDoc(userDocRef, payload, { merge: true });
+        await pushToCloud(uid, { force: migrate, migrate });
+        cloud.initialHydrated = true;
 
         const nowTime = new Date().toLocaleTimeString('ka-GE', { hour: '2-digit', minute: '2-digit' });
         setSyncStatus(`შენახულია ღრუბელში ✓ (${nowTime})`);
       } catch (err) {
         console.warn('Cloud sync warning:', err);
-        setSyncStatus('ღრუბლოვანი სინქრონიზაციის შეფერხება — მონაცემები ინახება ლოკალურად.');
+        if (err && err.code === 'permission-denied') {
+          setSyncStatus('წვდომა უარყოფილია (Firestore Rules) — მონაცემები ინახება ლოკალურად.');
+        } else {
+          setSyncStatus('ღრუბლოვანი სინქრონიზაციის შეფერხება — მონაცემები ინახება ლოკალურად.');
+        }
       } finally {
         cloud.inFlight = false;
-        if (cloud.dirtyAfterFlight) {
-          cloud.dirtyAfterFlight = false;
-          scheduleCloudSync();
-        }
+        const again = cloud.dirtyAfterFlight || cloud.pullAfterFlight;
+        const wantPull = cloud.pullAfterFlight;
+        cloud.dirtyAfterFlight = false;
+        cloud.pullAfterFlight = false;
+        if (again) setTimeout(() => syncWithCloudNow({ pull: wantPull }), 300);
       }
     }
 
     function scheduleCloudSync() {
       if (!cloud.enabled || !cloud.user) return;
       clearTimeout(cloud.syncTimer);
-      cloud.syncTimer = setTimeout(() => {
-        syncWithCloudNow();
-      }, 900);
+      cloud.syncTimer = setTimeout(() => { syncWithCloudNow(); }, 900);
+    }
+
+    function setupCloudTriggers() {
+      if (cloud.triggersReady) return;
+      cloud.triggersReady = true;
+      const tryPull = () => {
+        if (!cloud.user || !cloud.initialHydrated) return;
+        if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+        if (Date.now() - (cloud.lastPullAt || 0) < CLOUD_PULL_THROTTLE_MS) return;
+        cloud.lastPullAt = Date.now();
+        syncWithCloudNow({ pull: true });
+      };
+      document.addEventListener('visibilitychange', tryPull);
+      window.addEventListener('focus', tryPull);
+      setInterval(tryPull, CLOUD_PULL_INTERVAL_MS);
     }
 
     async function initFirebaseCloud() {
@@ -3536,6 +3793,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
         cloud.authMod = authMod;
         cloud.fs = fsMod;
         cloud.enabled = true;
+        setupCloudTriggers();
 
         authMod.onAuthStateChanged(cloud.auth, async (user) => {
           cloud.user = user || null;

@@ -1459,11 +1459,34 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
       if (qRpdBar) qRpdBar.style.width = `${Math.min(100, (qRpd / 14400) * 100)}%`;
     }
 
+    function getBestSavedSentenceTranslation(sentence) {
+      const cleanS = cleanSentenceKey(sentence);
+      if (!cleanS) return '';
+      if (BUILTIN_SENTENCES[cleanS]) return BUILTIN_SENTENCES[cleanS];
+      if (state.aiCache[`__sent__::${cleanS}`]) return state.aiCache[`__sent__::${cleanS}`];
+
+      // Check if any saved word or cached entry from this exact sentence already has a translation
+      for (const w of Object.values(state.savedWords)) {
+        if (w && cleanSentenceKey(w.sentence) === cleanS && w.sentenceTranslation && !w.sentenceTranslation.startsWith('წინადადების დეტალური')) {
+          state.aiCache[`__sent__::${cleanS}`] = w.sentenceTranslation;
+          return w.sentenceTranslation;
+        }
+      }
+      const suffix = `::${cleanS}`;
+      for (const [k, entry] of Object.entries(state.aiCache)) {
+        if (k.endsWith(suffix) && entry && typeof entry === 'object' && entry.sentenceTranslation) {
+          state.aiCache[`__sent__::${cleanS}`] = entry.sentenceTranslation;
+          return entry.sentenceTranslation;
+        }
+      }
+      return '';
+    }
+
     function lookupLocalCache(word, sentence) {
       const normW = normalizeGerman(word);
       const cleanS = cleanSentenceKey(sentence);
       const exactKey = `${normW}::${cleanS}`;
-      const existingSentKa = state.aiCache[`__sent__::${cleanS}`] || BUILTIN_SENTENCES[cleanS] || '';
+      const existingSentKa = getBestSavedSentenceTranslation(cleanS);
 
       if (state.aiCache[exactKey] && state.aiCache[exactKey].source !== 'free-translate') {
         const hit = { ...state.aiCache[exactKey] };
@@ -1578,8 +1601,8 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
     async function translateSentenceQuickly(sentence) {
       const cleanSent = cleanSentenceKey(sentence);
       if (!cleanSent) return '';
-      if (BUILTIN_SENTENCES[cleanSent]) return BUILTIN_SENTENCES[cleanSent];
-      if (state.aiCache[`__sent__::${cleanSent}`]) return state.aiCache[`__sent__::${cleanSent}`];
+      const existing = getBestSavedSentenceTranslation(cleanSent);
+      if (existing) return existing;
       try {
         const u = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=de&tl=ka&dt=t&q=${encodeURIComponent(cleanSent)}`;
         const r = await fetch(u);
@@ -1820,7 +1843,7 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
 
     async function fetchFreeFallbackTranslation(word, cleanSent, isPhrase = false, reasonNote = '') {
       try {
-        const knownSentKa = state.aiCache[`__sent__::${cleanSent}`] || BUILTIN_SENTENCES[cleanSent] || '';
+        const knownSentKa = getBestSavedSentenceTranslation(cleanSent);
         const [wordRes, sentKa, syns, wikiData] = await Promise.all([
           fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=de&tl=ka&dt=t&q=${encodeURIComponent(word)}`),
           knownSentKa ? Promise.resolve(knownSentKa) : translateSentenceQuickly(cleanSent),
@@ -1872,8 +1895,8 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
       const cleanSent = cleanSentenceKey(sentence);
       const cacheKey = `${normalizeGerman(word)}::${cleanSent}`;
 
-      // Check if this sentence was ALREADY translated (e.g. from another word in the same sentence)
-      const existingSentKa = state.aiCache[`__sent__::${cleanSent}`] || BUILTIN_SENTENCES[cleanSent] || '';
+      // Check if this sentence was ALREADY translated (from cache or any saved word in the same sentence)
+      const existingSentKa = getBestSavedSentenceTranslation(cleanSent);
 
       // 1. Check local browser cache first (0 API calls)
       const localCached = lookupLocalCache(word, cleanSent);

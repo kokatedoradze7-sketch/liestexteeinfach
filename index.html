@@ -3148,6 +3148,16 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       if (modal) modal.classList.add('hidden');
     };
 
+    window.FIREBASE_CONFIG = {
+      apiKey: "AIzaSyAZhZHy1RZi4qPWMb-4Pk7kR1JLf9R5mh4",
+      authDomain: "liestexteeinfach.firebaseapp.com",
+      projectId: "liestexteeinfach",
+      storageBucket: "liestexteeinfach.firebasestorage.app",
+      messagingSenderId: "278954897804",
+      appId: "1:278954897804:web:b2186b3c36872de4ba26a9",
+      measurementId: "G-NB3XXRJ0BG"
+    };
+
     const cloud = {
       enabled: false,
       app: null,
@@ -3185,12 +3195,223 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       if (el) el.textContent = msg;
     }
 
-    window.signInWithGoogle = function () {
-      setSetupNotice('Google-ით სინქრონიზაცია აქტიურდება Firebase კონფიგურაციის მიბმის შემდეგ. მანამდე ყველა მონაცემი ავტომატურად ინახება ამ ბრაუზერში.');
+    function makeSharedDocId(prefix, rawKey) {
+      let h1 = 0x811c9dc5;
+      let h2 = 0x1b873593;
+      const s = String(rawKey || '');
+      for (let i = 0; i < s.length; i++) {
+        const c = s.charCodeAt(i);
+        h1 ^= c;
+        h1 = Math.imul(h1, 0x01000193);
+        h2 ^= c;
+        h2 = Math.imul(h2, 0x85ebca6b);
+      }
+      const slug = s.toLowerCase().replace(/[^a-z0-9äöüß]+/g, '_').replace(/^_|_$/g, '').slice(0, 28);
+      return `${prefix}_${slug || 'item'}_${(h1 >>> 0).toString(36)}${(h2 >>> 0).toString(36)}`;
+    }
+
+    window.lookupSharedLexicon = async function (word, cleanSent, isPhrase = false) {
+      if (!cloud.enabled || !cloud.db || !cloud.fs) return null;
+      const { doc, getDoc } = cloud.fs;
+      try {
+        const normW = normalizeGerman(word);
+        const wordDocId = makeSharedDocId(isPhrase ? 'phr' : 'wrd', `${normW}::${cleanSent}`);
+        const snap = await getDoc(doc(cloud.db, 'sharedLexicon', wordDocId));
+        if (snap.exists()) {
+          const data = snap.data();
+          if (data && data.georgianMeaning && data.source !== 'groq') {
+            return { ...data, source: 'shared-cache' };
+          }
+        }
+      } catch (_) {}
+      return null;
     };
 
-    window.signOutFromApp = function () {
+    window.saveToSharedLexicon = async function (entries, cleanSent, isPhrase = false) {
+      if (!cloud.enabled || !cloud.db || !cloud.fs || !Array.isArray(entries)) return;
+      const { doc, setDoc } = cloud.fs;
+      for (const item of entries) {
+        if (!item || !item.word || !item.georgianMeaning) continue;
+        const hostSent = cleanSentenceKey(item._hostSentence || cleanSent);
+        const normW = normalizeGerman(item.word);
+        const docId = makeSharedDocId(isPhrase ? 'phr' : 'wrd', `${normW}::${hostSent}`);
+        const cleanPayload = {
+          word: item.word,
+          baseForm: item.baseForm || item.word,
+          article: item.article || '',
+          partOfSpeech: item.partOfSpeech || '',
+          rektion: item.rektion || '',
+          georgianMeaning: item.georgianMeaning,
+          sentenceTranslation: item.sentenceTranslation || '',
+          grammarNote: item.grammarNote || '',
+          synonyms: Array.isArray(item.synonyms) ? item.synonyms : [],
+          companionSurface: Array.isArray(item.companionSurface) ? item.companionSurface : [],
+          source: item.source || 'gemini',
+          updatedAt: Date.now()
+        };
+        try {
+          await setDoc(doc(cloud.db, 'sharedLexicon', docId), cleanPayload, { merge: true });
+        } catch (_) {}
+      }
+    };
+
+    function mergeCloudUserData(remote) {
+      if (!remote || typeof remote !== 'object') return;
+      if (Array.isArray(remote.texts)) {
+        const byId = new Map(state.texts.map(t => [t.id, t]));
+        remote.texts.forEach(rt => {
+          if (!rt || !rt.id || state.deletedTextIds[rt.id]) return;
+          const local = byId.get(rt.id);
+          if (!local || (rt.updatedAt || 0) >= (local.updatedAt || 0)) {
+            byId.set(rt.id, rt);
+          }
+        });
+        const merged = Array.from(byId.values());
+        if (!merged.some(t => t.id === WELCOME_TEXT.id)) {
+          merged.unshift(WELCOME_TEXT);
+        }
+        state.texts = merged;
+      }
+
+      if (remote.savedWords && typeof remote.savedWords === 'object') {
+        Object.entries(remote.savedWords).forEach(([occId, rw]) => {
+          if (!rw || state.deletedWordIds[occId]) return;
+          const lw = state.savedWords[occId];
+          if (!lw || (rw.updatedAt || 0) >= (lw.updatedAt || 0)) {
+            state.savedWords[occId] = rw;
+          }
+        });
+      }
+
+      if (remote.activeTextId && (remote.activeTextUpdatedAt || 0) > (state.activeTextUpdatedAt || 0)) {
+        if (state.texts.some(t => t.id === remote.activeTextId)) {
+          state.activeTextId = remote.activeTextId;
+          state.activeTextUpdatedAt = remote.activeTextUpdatedAt;
+        }
+      }
+    }
+
+    async function syncWithCloudNow() {
+      if (!cloud.enabled || !cloud.user || !cloud.db || !cloud.fs) return;
+      if (cloud.inFlight) {
+        cloud.dirtyAfterFlight = true;
+        return;
+      }
+      cloud.inFlight = true;
+      setSyncStatus('სინქრონიზაცია...');
+      const { doc, getDoc, setDoc } = cloud.fs;
+      const userDocRef = doc(cloud.db, 'users', cloud.user.uid);
+
+      try {
+        if (!cloud.initialHydrated) {
+          const snap = await getDoc(userDocRef);
+          if (snap.exists()) {
+            mergeCloudUserData(snap.data());
+          }
+          cloud.initialHydrated = true;
+          try {
+            localStorage.setItem(KEYS.TEXTS, JSON.stringify(state.texts));
+            localStorage.setItem(KEYS.ACTIVE_TEXT, state.activeTextId);
+            localStorage.setItem(KEYS.SAVED_WORDS, JSON.stringify(state.savedWords));
+          } catch (_) {}
+          renderReader();
+          renderDrawerWordList();
+        }
+
+        await setDoc(userDocRef, {
+          email: cloud.user.email || '',
+          displayName: cloud.user.displayName || '',
+          texts: state.texts,
+          activeTextId: state.activeTextId,
+          activeTextUpdatedAt: state.activeTextUpdatedAt || Date.now(),
+          savedWords: state.savedWords,
+          updatedAt: Date.now()
+        }, { merge: true });
+
+        const nowTime = new Date().toLocaleTimeString('ka-GE', { hour: '2-digit', minute: '2-digit' });
+        setSyncStatus(`შენახულია ღრუბელში ✓ (${nowTime})`);
+      } catch (err) {
+        console.warn('Cloud sync warning:', err);
+        setSyncStatus('ღრუბლოვანი სინქრონიზაციის შეფერხება — მონაცემები ინახება ლოკალურად.');
+      } finally {
+        cloud.inFlight = false;
+        if (cloud.dirtyAfterFlight) {
+          cloud.dirtyAfterFlight = false;
+          scheduleCloudSync();
+        }
+      }
+    }
+
+    function scheduleCloudSync() {
+      if (!cloud.enabled || !cloud.user) return;
+      clearTimeout(cloud.syncTimer);
+      cloud.syncTimer = setTimeout(() => {
+        syncWithCloudNow();
+      }, 900);
+    }
+
+    async function initFirebaseCloud() {
+      if (!isFirebaseConfigured()) return;
+      try {
+        const [appMod, authMod, fsMod] = await Promise.all([
+          import('https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js'),
+          import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js'),
+          import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js')
+        ]);
+        cloud.app = appMod.initializeApp(window.FIREBASE_CONFIG);
+        cloud.auth = authMod.getAuth(cloud.app);
+        cloud.db = fsMod.getFirestore(cloud.app);
+        cloud.provider = new authMod.GoogleAuthProvider();
+        cloud.authMod = authMod;
+        cloud.fs = fsMod;
+        cloud.enabled = true;
+
+        authMod.onAuthStateChanged(cloud.auth, async (user) => {
+          cloud.user = user || null;
+          cloud.initialHydrated = false;
+          updateAuthUI(user);
+          if (user) {
+            setSetupNotice('');
+            await syncWithCloudNow();
+          }
+        });
+      } catch (err) {
+        console.warn('Firebase init warning:', err);
+      }
+    }
+
+    window.signInWithGoogle = async function () {
+      if (!cloud.enabled || !cloud.auth || !cloud.authMod) {
+        setSetupNotice('Firebase ჯერ იტვირთება, სცადეთ რამდენიმე წამში.');
+        return;
+      }
+      setSetupNotice('');
+      try {
+        await cloud.authMod.signInWithPopup(cloud.auth, cloud.provider);
+        closeAccountModal();
+        showToast('წარმატებით შეხვედით Google ანგარიშით');
+      } catch (err) {
+        const code = err?.code || '';
+        if (code === 'auth/unauthorized-domain') {
+          setSetupNotice('Firebase Console → Authentication → Settings → Authorized domains-ში დაამატეთ დომენი: liestexteeinfach.github.io');
+        } else if (code === 'auth/popup-closed-by-user') {
+          setSetupNotice('');
+        } else {
+          setSetupNotice(`შესვლა ვერ მოხერხდა (${code || err?.message || 'შეცდომა'}). შეამოწმეთ Firebase Authentication-ში Google პროვაიდერი.`);
+        }
+      }
+    };
+
+    window.signOutFromApp = async function () {
+      if (cloud.enabled && cloud.auth && cloud.authMod) {
+        try {
+          await cloud.authMod.signOut(cloud.auth);
+        } catch (_) {}
+      }
+      cloud.user = null;
+      cloud.initialHydrated = false;
       updateAuthUI(null);
+      closeAccountModal();
       showToast('ანგარიშიდან გამოხვედით');
     };
 
@@ -3201,15 +3422,17 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       updateApiStatusPill();
       renderReader();
       renderAiQuotaDashboard();
+      initFirebaseCloud();
 
       const canvas = document.getElementById('readingCanvas');
       if (canvas) {
         canvas.addEventListener('click', (e) => {
           const sel = window.getSelection();
-          if (sel && !sel.isCollapsed && sel.toString().trim().length > 1) return;
+          if (sel && !sel.isCollapsed && sel.toString().trim().length > 1) {
+            return;
+          }
           const tokenEl = e.target.closest('.word-token');
           if (tokenEl) {
-            e.stopPropagation();
             openWordAnalysis(tokenEl, false);
           }
         });
@@ -3217,12 +3440,13 @@ Return ONLY valid JSON (all explanations in natural Georgian):
         canvas.addEventListener('mouseup', () => {
           setTimeout(handleTextSelectionPopover, 10);
         });
+
         canvas.addEventListener('touchend', () => {
           setTimeout(handleTextSelectionPopover, 30);
         });
       }
 
-      document.addEventListener('click', (e) => {
+      document.addEventListener('mousedown', (e) => {
         const pop = document.getElementById('wordPopover');
         if (!pop || pop.classList.contains('popover-hidden')) return;
         if (pop.contains(e.target) || e.target.closest('.word-token')) return;
@@ -3241,9 +3465,10 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       });
 
       window.addEventListener('resize', () => {
-        if (!state.activeSelection) return;
-        const tok = document.querySelector(`.word-token[data-occ-id="${CSS.escape(state.activeSelection.occId)}"]`);
-        if (tok) positionPopoverNearRect(tok.getBoundingClientRect());
+        if (state.activeSelection) {
+          const tok = document.querySelector(`.word-token[data-occ-id="${CSS.escape(state.activeSelection.occId)}"]`);
+          if (tok) positionPopoverNearRect(tok.getBoundingClientRect());
+        }
       });
     });
   </script>

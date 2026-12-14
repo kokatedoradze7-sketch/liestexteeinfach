@@ -3170,6 +3170,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
           }
 
           if (Array.isArray(data.texts)) {
+            const importNow = Date.now();
             const validTexts = data.texts
               .filter(t => t && typeof t.id === 'string' && t.id.length <= 80 && typeof t.title === 'string' && typeof t.content === 'string')
               .slice(0, LIMITS.MAX_TEXTS)
@@ -3177,10 +3178,15 @@ Return ONLY valid JSON (all explanations in natural Georgian):
                 id: t.id,
                 title: t.title.slice(0, 200),
                 content: t.content.slice(0, LIMITS.MAX_CHARS_PER_TEXT),
-                updatedAt: typeof t.updatedAt === 'number' ? t.updatedAt : Date.now()
+                updatedAt: importNow
               }));
             if (validTexts.length > 0) {
-              state.texts = validTexts;
+              const byId = new Map(state.texts.map(t => [t.id, t]));
+              validTexts.forEach(t => {
+                delete state.deletedTextIds[t.id];
+                byId.set(t.id, t);
+              });
+              state.texts = Array.from(byId.values()).slice(0, LIMITS.MAX_TEXTS);
               if (!state.texts.some(t => t.id === WELCOME_TEXT.id)) {
                 state.texts.unshift(WELCOME_TEXT);
               }
@@ -3190,11 +3196,13 @@ Return ONLY valid JSON (all explanations in natural Georgian):
           if (data.savedWords && typeof data.savedWords === 'object' && !Array.isArray(data.savedWords)) {
             const allowedColors = new Set(['yellow', 'orange', 'green']);
             const mergedWords = { ...state.savedWords };
+            const wordImportNow = Date.now();
             for (const [occId, w] of Object.entries(data.savedWords)) {
               if (Object.keys(mergedWords).length >= LIMITS.MAX_SAVED_WORDS) break;
-              if (!w || typeof w !== 'object' || typeof occId !== 'string' || occId.length > 120) continue;
+              if (!w || typeof w !== 'object' || typeof occId !== 'string' || occId.length > 300) continue;
               if (typeof w.word !== 'string' || typeof w.georgianMeaning !== 'string') continue;
               if (!allowedColors.has(w.color)) continue;
+              delete state.deletedWordIds[occId];
               mergedWords[occId] = {
                 occId,
                 textId: typeof w.textId === 'string' ? w.textId.slice(0, 80) : '',
@@ -3216,7 +3224,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
                 synonyms: Array.isArray(w.synonyms) ? w.synonyms.filter(s => typeof s === 'string').slice(0, 4).map(s => s.slice(0, 80)) : [],
                 companionSurface: Array.isArray(w.companionSurface) ? w.companionSurface.filter(s => typeof s === 'string').slice(0, 4).map(s => s.slice(0, 80)) : [],
                 color: w.color,
-                updatedAt: typeof w.updatedAt === 'number' ? w.updatedAt : Date.now()
+                updatedAt: wordImportNow
               };
             }
             state.savedWords = mergedWords;
@@ -3248,6 +3256,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
 
           if (typeof data.activeTextId === 'string' && state.texts.some(t => t.id === data.activeTextId)) {
             state.activeTextId = data.activeTextId;
+            state.activeTextUpdatedAt = Date.now();
           }
           saveState();
           renderReader();
@@ -3476,9 +3485,16 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       } catch (_) {}
     }
 
-    function cloudStr(v, max) { return String(v == null ? '' : v).slice(0, max); }
-    function cloudStrList(v, n, max) {
-      return Array.isArray(v) ? v.filter(s => typeof s === 'string').slice(0, n).map(s => s.slice(0, max)) : [];
+    function resetLocalUserData() {
+      state.texts = [WELCOME_TEXT];
+      state.activeTextId = WELCOME_TEXT.id;
+      state.activeTextUpdatedAt = 0;
+      state.savedWords = {};
+      state.deletedTextIds = {};
+      state.deletedWordIds = {};
+      persistLocalState();
+      renderReader();
+      renderDrawerWordList();
     }
     function cloudNum(v) { return Number.isFinite(v) ? v : 0; }
 
@@ -3798,8 +3814,12 @@ Return ONLY valid JSON (all explanations in natural Georgian):
         authMod.onAuthStateChanged(cloud.auth, async (user) => {
           cloud.user = user || null;
           cloud.initialHydrated = false;
+          cloud.pulledStamp = new Map();
           updateAuthUI(user);
           if (user) {
+            const owner = localStorage.getItem(KEYS.ACCOUNT_OWNER_UID);
+            if (owner && owner !== user.uid) resetLocalUserData();
+            try { localStorage.setItem(KEYS.ACCOUNT_OWNER_UID, user.uid); } catch (_) {}
             setSetupNotice('');
             await syncWithCloudNow();
           }

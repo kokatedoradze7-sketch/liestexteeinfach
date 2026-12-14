@@ -1676,8 +1676,8 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
         }
       }
 
-      // 2. Try Gemini keys & models
-      const models = ['gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-lite'];
+      // 2. Try Gemini keys & models (only active 2.5 / 3 models; 2.0 is deprecated)
+      const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-3-flash-preview'];
 
       for (let kOffset = 0; kOffset < geminiKeys.length; kOffset++) {
         const apiKey = geminiKeys[(activeKeyRoundRobin + kOffset) % geminiKeys.length];
@@ -1721,15 +1721,17 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
               if (errJson?.error?.message) errDetail = errJson.error.message;
             } catch (_) {}
             recordAiUsage('gemini', res.status === 429, errDetail);
-            lastError = new Error(errDetail);
-            lastError.status = res.status;
+            if (!lastError || res.status === 429) {
+              lastError = new Error(errDetail);
+              lastError.status = res.status;
+            }
 
             if (res.status === 429 || res.status === 404 || res.status === 400 || res.status === 403) {
               continue;
             }
           } catch (err) {
             if (err.name === 'AbortError') throw err;
-            lastError = err;
+            if (!lastError) lastError = err;
           }
         }
       }

@@ -1595,13 +1595,35 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
       if (geminiKeys.length === 0) throw new Error('No Gemini API key');
 
       let lastError = null;
-      const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-3-flash-preview'];
+      const models = ['gemini-3.5-flash-lite', 'gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
 
       for (let kOffset = 0; kOffset < geminiKeys.length; kOffset++) {
         const apiKey = geminiKeys[(activeKeyRoundRobin + kOffset) % geminiKeys.length];
+        const candidateModels = [...models];
 
-        for (let mIdx = 0; mIdx < models.length; mIdx++) {
-          const model = models[mIdx];
+        // Dynamically query available models for this key so deprecated model IDs never cause 404
+        try {
+          const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`, { signal });
+          if (listRes.ok) {
+            const listJson = await listRes.json();
+            const supported = (listJson?.models || [])
+              .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+              .map(m => String(m.name || '').replace(/^models\//, ''))
+              .filter(name => /flash/i.test(name));
+            if (supported.length > 0) {
+              supported.sort((a, b) => {
+                const score = n => (/3\.5.*flash/i.test(n) ? 4 : /3.*flash/i.test(n) ? 3 : /2\.5.*flash/i.test(n) ? 2 : 1);
+                return score(b) - score(a);
+              });
+              supported.forEach(n => {
+                if (!candidateModels.includes(n)) candidateModels.unshift(n);
+              });
+            }
+          }
+        } catch (_) {}
+
+        for (let mIdx = 0; mIdx < candidateModels.length; mIdx++) {
+          const model = candidateModels[mIdx];
           const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
           try {
@@ -1639,7 +1661,7 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
               if (errJson?.error?.message) errDetail = `Gemini: ${errJson.error.message}`;
             } catch (_) {}
             recordAiUsage('gemini', res.status === 429, errDetail);
-            if (!lastError) {
+            if (!lastError && res.status !== 404) {
               lastError = new Error(errDetail);
               lastError.status = res.status;
             }
@@ -2950,13 +2972,29 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       for (let i = 0; i < keys.length; i++) {
         const k = keys[i];
         try {
-          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(k)}`, {
+          let testModel = 'gemini-3.5-flash-lite';
+          try {
+            const mRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(k)}`);
+            if (mRes.ok) {
+              const mJson = await mRes.json();
+              const found = (mJson?.models || [])
+                .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+                .map(m => String(m.name || '').replace(/^models\//, ''))
+                .filter(n => /flash/i.test(n));
+              if (found.length > 0) {
+                found.sort((a, b) => (/3\.5/i.test(b) ? 1 : 0) - (/3\.5/i.test(a) ? 1 : 0));
+                testModel = found[0];
+              }
+            }
+          } catch (_) {}
+
+          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${testModel}:generateContent?key=${encodeURIComponent(k)}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ contents: [{ parts: [{ text: 'OK' }] }] })
           });
           if (r.ok) {
-            results.push(`✅ Gemini გასაღები #${i + 1} (${k.slice(0, 8)}...) მუშაობს იდეალურად!`);
+            results.push(`✅ Gemini გასაღები #${i + 1} (${testModel}) მუშაობს იდეალურად!`);
           } else {
             const ej = await r.json().catch(() => ({}));
             results.push(`❌ Gemini გასაღები #${i + 1} (${r.status}): ${ej?.error?.message || 'ლიმიტი ამოიწურა ან არასწორი გასაღები'}`);

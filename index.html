@@ -1613,6 +1613,40 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
       if (updated) saveState();
     }
 
+    let cachedGroqModelsByKey = {};
+    async function resolveActiveGroqModels(gKey, signal) {
+      if (Array.isArray(cachedGroqModelsByKey[gKey]) && cachedGroqModelsByKey[gKey].length > 0) {
+        return cachedGroqModelsByKey[gKey];
+      }
+      const fallbackList = ['llama-3.1-8b-instant', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3-32b', 'gemma2-9b-it'];
+      try {
+        const res = await fetch('https://api.groq.com/openai/v1/models', {
+          headers: { 'Authorization': `Bearer ${gKey}` },
+          signal
+        });
+        if (!res.ok) return fallbackList;
+        const data = await res.json();
+        const ids = (data.data || [])
+          .map(m => m.id)
+          .filter(id => id && !/whisper|guard|tts|embed|vision|orpheus|playai|distil/i.test(id));
+        if (ids.length > 0) {
+          ids.sort((a, b) => {
+            const rank = s => {
+              if (/70b|120b|llama-3\.3|llama-3\.1/i.test(s)) return 0;
+              if (/qwen|gpt-oss|gemma|mixtral/i.test(s)) return 1;
+              return 2;
+            };
+            return rank(a) - rank(b);
+          });
+          cachedGroqModelsByKey[gKey] = ids.slice(0, 5);
+          return cachedGroqModelsByKey[gKey];
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') throw err;
+      }
+      return fallbackList;
+    }
+
     async function callGeminiWithFallbackModels(prompt, signal) {
       const allKeys = getConfiguredGeminiKeys();
       if (allKeys.length === 0) throw new Error('No API key');
@@ -1622,9 +1656,9 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
 
       let lastError = null;
 
-      // 1. Try Groq first if configured (14,400 free requests/day, ultra-fast)
+      // 1. Try Groq first if configured (dynamically fetches currently active models on Groq)
       for (const gKey of groqKeys) {
-        const groqModels = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
+        const groqModels = await resolveActiveGroqModels(gKey, signal);
         for (const gModel of groqModels) {
           try {
             const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
@@ -3015,6 +3049,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
     async function testConfiguredAiKeys() {
       const rawVal = (document.getElementById('geminiApiKeyInput')?.value || '').trim();
       state.geminiKey = rawVal;
+      cachedGroqModelsByKey = {};
       saveState();
       updateApiStatusPill();
       renderAiQuotaDashboard();
@@ -3037,20 +3072,30 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       for (const k of keys) {
         if (k.startsWith('gsk_')) {
           try {
-            const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${k}` },
-              body: JSON.stringify({
-                model: 'llama-3.1-8b-instant',
-                max_tokens: 10,
-                messages: [{ role: 'user', content: 'Say OK' }]
-              })
-            });
-            if (r.ok) {
-              results.push('✅ Groq AI (`gsk_...`) მუშაობს იდეალურად!');
-            } else {
-              const ej = await r.json().catch(() => ({}));
-              results.push(`❌ Groq შეცდომა (${r.status}): ${ej?.error?.message || 'არასწორი გასაღები ან ლიმიტი'}`);
+            const activeModels = await resolveActiveGroqModels(k);
+            let groqOk = false;
+            let lastGMsg = 'არასწორი გასაღები ან ლიმიტი';
+            for (const mId of activeModels) {
+              const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${k}` },
+                body: JSON.stringify({
+                  model: mId,
+                  max_tokens: 10,
+                  messages: [{ role: 'user', content: 'Say OK' }]
+                })
+              });
+              if (r.ok) {
+                groqOk = true;
+                results.push(`✅ Groq AI (${mId}) მუშაობს იდეალურად!`);
+                break;
+              } else {
+                const ej = await r.json().catch(() => ({}));
+                lastGMsg = `(${r.status}) ${ej?.error?.message || lastGMsg}`;
+              }
+            }
+            if (!groqOk) {
+              results.push(`❌ Groq შეცდომა: ${lastGMsg}`);
             }
           } catch (e) {
             results.push('❌ Groq ქსელის შეცდომა');
@@ -3089,20 +3134,22 @@ Return ONLY valid JSON (all explanations in natural Georgian):
     function saveGeminiApiKeyFromModal() {
       const val = (document.getElementById('geminiApiKeyInput')?.value || '').trim();
       state.geminiKey = val;
+      cachedGroqModelsByKey = {};
       saveState();
       updateApiStatusPill();
       closeApiModal();
-      showToast(val ? 'Gemini AI ჩართულია' : 'API გასაღები ცარიელია');
+      showToast(val ? 'AI ჩართულია' : 'API გასაღები ცარიელია');
     }
 
     function clearGeminiApiKey() {
       state.geminiKey = '';
+      cachedGroqModelsByKey = {};
       const input = document.getElementById('geminiApiKeyInput');
       if (input) input.value = '';
       saveState();
       updateApiStatusPill();
       closeApiModal();
-      showToast('Gemini AI გამოირთო');
+      showToast('AI გამოირთო');
     }
 
     async function testAiApiKeys() {

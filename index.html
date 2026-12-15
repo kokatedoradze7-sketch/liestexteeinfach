@@ -2122,9 +2122,9 @@ Return ONLY valid JSON (all explanations in natural Georgian):
         }
         throw err;
       }
-
-      if (localScope !== scopeAtStart) return null;
-      const finalSentenceKa = parsed.sentenceTranslation.trim() || existingSentKa;
+      const finalSentenceKa = (existingSentKa && !skipShared)
+        ? existingSentKa
+        : (parsed.sentenceTranslation.trim() || existingSentKa);
 
       const result = {
         word,
@@ -2149,6 +2149,16 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       putCache(cacheKey, result);
       if (finalSentenceKa) {
         putCache(`__sent__::${cleanSent}`, finalSentenceKa);
+        // Keep all saved words/phrases in this exact sentence aligned with the updated sentence translation
+        let updatedSavedInSentence = false;
+        Object.values(state.savedWords).forEach(w => {
+          if (w && cleanSentenceKey(w.sentence) === cleanSent && w.sentenceTranslation !== finalSentenceKa) {
+            w.sentenceTranslation = finalSentenceKa;
+            w.updatedAt = Date.now();
+            updatedSavedInSentence = true;
+          }
+        });
+        if (updatedSavedInSentence) renderDrawerWordList();
       }
 
       const sentMap = { [cleanSent]: finalSentenceKa };
@@ -2156,8 +2166,12 @@ Return ONLY valid JSON (all explanations in natural Georgian):
         parsed.sentences.forEach(s => {
           if (s && s.de && s.ka) {
             const cDe = cleanSentenceKey(s.de);
-            sentMap[cDe] = s.ka.trim();
-            putCache(`__sent__::${cDe}`, s.ka.trim());
+            if (!state.aiCache[`__sent__::${cDe}`]) {
+              sentMap[cDe] = s.ka.trim();
+              putCache(`__sent__::${cDe}`, s.ka.trim());
+            } else {
+              sentMap[cDe] = state.aiCache[`__sent__::${cDe}`];
+            }
           }
         });
       }
@@ -2372,9 +2386,11 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       document.getElementById('popMeaningDisplayRow').classList.remove('hidden');
       document.getElementById('popMeaningEditRow').classList.add('hidden');
 
-      document.getElementById('popSentenceTranslation').textContent =
-        (savedEntry && !isPlaceholder(savedEntry.sentenceTranslation) && savedEntry.sentenceTranslation)
-        || analysis.sentenceTranslation || '—';
+      const canonicalSentKa = (state.activeSelection?.sentence ? getBestSavedSentenceTranslation(state.activeSelection.sentence) : '')
+        || (!isPlaceholder(analysis.sentenceTranslation) ? analysis.sentenceTranslation : '')
+        || (savedEntry && !isPlaceholder(savedEntry.sentenceTranslation) ? savedEntry.sentenceTranslation : '')
+        || '—';
+      document.getElementById('popSentenceTranslation').textContent = canonicalSentKa;
 
       const synInfo = document.getElementById('popSynonymsInfo');
       const syns = (savedEntry && Array.isArray(savedEntry.synonyms) && savedEntry.synonyms.length > 0)

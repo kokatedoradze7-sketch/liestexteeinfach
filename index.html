@@ -533,6 +533,22 @@
     <div id="toastText" class="px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-medium shadow-lg"></div>
   </div>
 
+  <!-- Custom Confirmation Dialog (Replaces browser confirm()) -->
+  <div id="confirmDialogModal" class="hidden fixed inset-0 z-[70] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4">
+      <h3 id="confirmDialogTitle" class="text-base sm:text-lg font-bold text-slate-900">დადასტურება</h3>
+      <p id="confirmDialogMessage" class="text-xs sm:text-sm text-slate-600 leading-relaxed whitespace-pre-line"></p>
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button id="confirmDialogCancelBtn" type="button" class="px-4 py-2 text-xs sm:text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl">
+          გაუქმება
+        </button>
+        <button id="confirmDialogOkBtn" type="button" class="px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs">
+          დადასტურება
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- ======================================================================= -->
   <!-- INLINE FLOATING POPOVER DICTIONARY                                      -->
   <!-- ======================================================================= -->
@@ -947,10 +963,11 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
     };
 
     function getDeviceUid() {
-      let uid = localStorage.getItem(KEYS.DEVICE_UID);
+      let uid = null;
+      try { uid = localStorage.getItem(KEYS.DEVICE_UID); } catch (_) {}
       if (!uid) {
         uid = 'uid_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
-        localStorage.setItem(KEYS.DEVICE_UID, uid);
+        try { localStorage.setItem(KEYS.DEVICE_UID, uid); } catch (_) {}
       }
       return uid;
     }
@@ -975,45 +992,129 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
       if (el) el.textContent = state.analytics.uniqueUsers || 1;
     }
 
-    function loadState() {
+    // Keep guest and each authenticated account in separate browser storage namespaces.
+    let localScope = null;
+    const SESSION_UID_KEY = 'lte_session_uid_v1';
+
+    function readSessionUid() {
       try {
-        const rawTexts = localStorage.getItem(KEYS.TEXTS);
-        if (rawTexts) {
-          const parsed = JSON.parse(rawTexts);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            state.texts = parsed.filter(t => t.id !== 'sample-heroin-n5');
-            if (!state.texts.some(t => t.id === 'welcome-intro')) {
-              state.texts.unshift(WELCOME_TEXT);
-            }
+        const saved = localStorage.getItem(SESSION_UID_KEY);
+        if (saved === null) return localStorage.getItem(KEYS.ACCOUNT_OWNER_UID) || null;
+        return saved || null;
+      } catch (_) { return null; }
+    }
+
+    function writeSessionUid(uid) {
+      try { localStorage.setItem(SESSION_UID_KEY, uid || ''); } catch (_) {}
+    }
+
+    function scopedStorageKey(key, uid = localScope) {
+      return `${key}__${uid || 'guest'}`;
+    }
+
+    function readScoped(key, uid = localScope) {
+      try { return localStorage.getItem(scopedStorageKey(key, uid)); } catch (_) { return null; }
+    }
+
+    function writeScoped(key, value, uid = localScope) {
+      const fullKey = scopedStorageKey(key, uid);
+      try {
+        localStorage.setItem(fullKey, value);
+        return true;
+      } catch (_) {
+        try {
+          Object.keys(localStorage)
+            .filter(n => n.startsWith(KEYS.AI_CACHE) || n === KEYS.GEMINI_MODELS_CACHE)
+            .forEach(n => localStorage.removeItem(n));
+          localStorage.setItem(fullKey, value);
+          return true;
+        } catch (e) {
+          console.warn('Scoped storage warning:', e);
+          if (key !== KEYS.AI_CACHE) {
+            showToast('⚠️ ბრაუზერის მეხსიერება სავსეა — ცვლილება ვერ შეინახა. ჩამოტვირთეთ სარეზერვო ასლი.');
+          }
+          return false;
+        }
+      }
+    }
+
+    const isPlainObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
+
+    function readStoredJson(key, uid, isValid) {
+      const raw = readScoped(key, uid);
+      if (!raw) return null;
+      try {
+        const value = JSON.parse(raw);
+        if (isValid(value)) return value;
+      } catch (_) {}
+      console.warn('Damaged local data set aside:', key);
+      try {
+        localStorage.setItem(`${scopedStorageKey(key, uid)}__corrupt`, raw);
+        if (uid) localStorage.removeItem(`${CLOUD_LAST_PULL_KEY}_${uid}`);
+      } catch (_) {}
+      return null;
+    }
+
+    function resetWorkingState() {
+      state.texts = [WELCOME_TEXT];
+      state.activeTextId = WELCOME_TEXT.id;
+      state.savedWords = {};
+      state.aiCache = {};
+      state.geminiKey = '';
+      state.activeTextUpdatedAt = 0;
+      state.deletedTextIds = {};
+      state.deletedWordIds = {};
+      state.activeSelection = null;
+      state.currentAnalysis = null;
+      state.flashcards = [];
+    }
+
+    function migrateLegacyLocalData(targetUid = null) {
+      const owner = (() => { try { return localStorage.getItem(KEYS.ACCOUNT_OWNER_UID); } catch (_) { return null; } })();
+      const destinationUid = owner || null;
+      const keys = [KEYS.TEXTS, KEYS.ACTIVE_TEXT, KEYS.SAVED_WORDS, KEYS.AI_CACHE, KEYS.GEMINI_KEY,
+        KEYS.ACTIVE_TEXT_UPDATED_AT, KEYS.DELETED_TEXT_IDS, KEYS.DELETED_WORD_IDS];
+      keys.forEach(key => {
+        const scoped = scopedStorageKey(key, destinationUid);
+        try {
+          if (localStorage.getItem(scoped) === null) {
+            const legacy = localStorage.getItem(key);
+            if (legacy !== null) localStorage.setItem(scoped, legacy);
+          }
+          localStorage.removeItem(key);
+        } catch (_) {}
+      });
+    }
+
+    function loadState(scopeUid = null) {
+      localScope = scopeUid;
+      resetWorkingState();
+      try {
+        const texts = readStoredJson(KEYS.TEXTS, scopeUid, Array.isArray);
+        if (texts) {
+          const valid = texts.filter(t => isPlainObject(t) && typeof t.id === 'string'
+            && typeof t.title === 'string' && typeof t.content === 'string' && t.id !== 'sample-heroin-n5');
+          if (valid.length > 0) {
+            state.texts = valid;
+            if (!state.texts.some(t => t.id === 'welcome-intro')) state.texts.unshift(WELCOME_TEXT);
           }
         }
-        const rawActive = localStorage.getItem(KEYS.ACTIVE_TEXT);
-        if (rawActive && state.texts.some(t => t.id === rawActive)) {
-          state.activeTextId = rawActive;
-        } else {
-          state.activeTextId = state.texts[0].id;
-        }
-        const rawSaved = localStorage.getItem(KEYS.SAVED_WORDS);
-        if (rawSaved) state.savedWords = JSON.parse(rawSaved) || {};
+        const rawActive = readScoped(KEYS.ACTIVE_TEXT, scopeUid);
+        state.activeTextId = rawActive && state.texts.some(t => t.id === rawActive) ? rawActive : state.texts[0].id;
 
-        const rawCache = localStorage.getItem(KEYS.AI_CACHE);
-        if (rawCache) {
-          const parsedCache = JSON.parse(rawCache) || {};
-          // Purge any old Groq entries so inaccurate Groq translations never reappear
-          Object.keys(parsedCache).forEach(k => {
-            if (parsedCache[k] && typeof parsedCache[k] === 'object' && parsedCache[k].source === 'groq') {
-              delete parsedCache[k];
-            }
-          });
-          state.aiCache = parsedCache;
-        }
+        const words = readStoredJson(KEYS.SAVED_WORDS, scopeUid, isPlainObject) || {};
+        Object.entries(words).forEach(([id, w]) => { if (isPlainObject(w)) state.savedWords[id] = w; });
 
-        state.geminiKey = localStorage.getItem(KEYS.GEMINI_KEY) || '';
-        state.activeTextUpdatedAt = Number(localStorage.getItem(KEYS.ACTIVE_TEXT_UPDATED_AT) || '0') || 0;
-        const rawDelTexts = localStorage.getItem(KEYS.DELETED_TEXT_IDS);
-        if (rawDelTexts) state.deletedTextIds = JSON.parse(rawDelTexts) || {};
-        const rawDelWords = localStorage.getItem(KEYS.DELETED_WORD_IDS);
-        if (rawDelWords) state.deletedWordIds = JSON.parse(rawDelWords) || {};
+        const cache = readStoredJson(KEYS.AI_CACHE, scopeUid, isPlainObject) || {};
+        Object.keys(cache).forEach(k => {
+          if (cache[k] && typeof cache[k] === 'object' && cache[k].source === 'groq') delete cache[k];
+        });
+        state.aiCache = cache;
+
+        state.geminiKey = readScoped(KEYS.GEMINI_KEY, scopeUid) || '';
+        state.activeTextUpdatedAt = Number(readScoped(KEYS.ACTIVE_TEXT_UPDATED_AT, scopeUid) || '0') || 0;
+        state.deletedTextIds = readStoredJson(KEYS.DELETED_TEXT_IDS, scopeUid, isPlainObject) || {};
+        state.deletedWordIds = readStoredJson(KEYS.DELETED_WORD_IDS, scopeUid, isPlainObject) || {};
       } catch (e) {
         console.warn('State load fallback:', e);
       }
@@ -1021,21 +1122,59 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
 
     function saveState() {
       state._revision = (state._revision || 0) + 1;
-      try {
-        localStorage.setItem(KEYS.TEXTS, JSON.stringify(state.texts));
-        localStorage.setItem(KEYS.ACTIVE_TEXT, state.activeTextId);
-        localStorage.setItem(KEYS.SAVED_WORDS, JSON.stringify(state.savedWords));
-        localStorage.setItem(KEYS.AI_CACHE, JSON.stringify(state.aiCache));
-        localStorage.setItem(KEYS.GEMINI_KEY, state.geminiKey);
-        localStorage.setItem(KEYS.ACTIVE_TEXT_UPDATED_AT, String(state.activeTextUpdatedAt || 0));
-        localStorage.setItem(KEYS.DELETED_TEXT_IDS, JSON.stringify(state.deletedTextIds || {}));
-        localStorage.setItem(KEYS.DELETED_WORD_IDS, JSON.stringify(state.deletedWordIds || {}));
-      } catch (e) {
-        console.warn('State save warning:', e);
-      }
+      const ok = [
+        writeScoped(KEYS.TEXTS, JSON.stringify(state.texts)),
+        writeScoped(KEYS.SAVED_WORDS, JSON.stringify(state.savedWords)),
+        writeScoped(KEYS.DELETED_TEXT_IDS, JSON.stringify(state.deletedTextIds || {})),
+        writeScoped(KEYS.DELETED_WORD_IDS, JSON.stringify(state.deletedWordIds || {})),
+        writeScoped(KEYS.ACTIVE_TEXT, state.activeTextId),
+        writeScoped(KEYS.ACTIVE_TEXT_UPDATED_AT, String(state.activeTextUpdatedAt || 0)),
+        writeScoped(KEYS.GEMINI_KEY, state.geminiKey)
+      ].every(Boolean);
+      writeScoped(KEYS.AI_CACHE, JSON.stringify(state.aiCache));
       if (typeof scheduleCloudSync === 'function') {
         scheduleCloudSync();
       }
+      return ok;
+    }
+
+    function reloadFromOtherTab() {
+      const activeId = state.activeTextId;
+      const selection = state.activeSelection;
+      const analysis = state.currentAnalysis;
+      const flashcards = state.flashcards;
+      loadState(localScope);
+      state.flashcards = flashcards;
+      if (state.texts.some(t => t.id === activeId)) state.activeTextId = activeId;
+      if (selection && state.texts.some(t => t.id === selection.textId)) {
+        state.activeSelection = selection;
+        state.currentAnalysis = analysis;
+      } else if (selection) {
+        closePopover();
+      }
+      refreshScopeUI();
+    }
+
+    function refreshScopeUI() {
+      renderReader();
+      renderDrawerWordList();
+      updateApiStatusPill();
+      renderAiQuotaDashboard();
+    }
+
+    function clearPrivateViews() {
+      closePopover();
+      closeNewTextModal();
+      closeFlashcardsModal();
+      closeApiModal();
+      ['geminiApiKeyInput', 'modalTextTitle', 'modalTextContent', 'drawerSearchInput'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      ['fcFrontGeorgian', 'fcFrontSentenceKa', 'fcBackGermanBase', 'fcBackSentenceDe', 'fcBackSynonyms', 'aiTestResultBox'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = '';
+      });
     }
 
     function escapeHtml(str) {
@@ -1067,6 +1206,42 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
       banner.classList.remove('opacity-0');
       clearTimeout(window._toastTimer);
       window._toastTimer = setTimeout(() => banner.classList.add('opacity-0'), 2600);
+    }
+
+    function showConfirmDialog(title, message, okLabel = 'დადასტურება', isDanger = false) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('confirmDialogModal');
+        const titleEl = document.getElementById('confirmDialogTitle');
+        const msgEl = document.getElementById('confirmDialogMessage');
+        const okBtn = document.getElementById('confirmDialogOkBtn');
+        const cancelBtn = document.getElementById('confirmDialogCancelBtn');
+        if (!modal || !titleEl || !msgEl || !okBtn || !cancelBtn) {
+          resolve(false);
+          return;
+        }
+        titleEl.textContent = title;
+        msgEl.textContent = message;
+        okBtn.textContent = okLabel;
+        okBtn.className = isDanger
+          ? 'px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-xs'
+          : 'px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs';
+        modal.classList.remove('hidden');
+
+        const cleanup = (result) => {
+          modal.classList.add('hidden');
+          okBtn.removeEventListener('click', onOk);
+          cancelBtn.removeEventListener('click', onCancel);
+          modal.removeEventListener('click', onBackdrop);
+          resolve(result);
+        };
+        const onOk = () => cleanup(true);
+        const onCancel = () => cleanup(false);
+        const onBackdrop = (e) => { if (e.target === modal) cleanup(false); };
+
+        okBtn.addEventListener('click', onOk);
+        cancelBtn.addEventListener('click', onCancel);
+        modal.addEventListener('click', onBackdrop);
+      });
     }
 
     // =========================================================================
@@ -1175,7 +1350,6 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
           const sIdx = globalSentenceIdx++;
           const tokens = tokenizeGermanSentence(sObj.text);
 
-          // Find phrase marks in this sentence
           const phraseMarks = Object.values(state.savedWords).filter(
             w => w.isPhrase && w.textId === active.id && w.sentenceIdx === sIdx && w.color && w.color !== 'none'
           );
@@ -1421,7 +1595,6 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
       if (BUILTIN_SENTENCES[cleanS]) return BUILTIN_SENTENCES[cleanS];
       if (state.aiCache[`__sent__::${cleanS}`]) return state.aiCache[`__sent__::${cleanS}`];
 
-      // Check if any saved word or cached entry from this exact sentence already has a translation
       for (const w of Object.values(state.savedWords)) {
         if (w && cleanSentenceKey(w.sentence) === cleanS && w.sentenceTranslation && !w.sentenceTranslation.startsWith('წინადადების დეტალური')) {
           state.aiCache[`__sent__::${cleanS}`] = w.sentenceTranslation;
@@ -1452,7 +1625,6 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
         return hit;
       }
 
-      // Paragraph-level word fallback: NEVER inherit another sentence's translation!
       const paraFallbackKey = `${normW}::__para__`;
       if (state.aiCache[paraFallbackKey] && state.aiCache[paraFallbackKey].source !== 'free-translate' && state.aiCache[paraFallbackKey].source !== 'groq') {
         const hit = state.aiCache[paraFallbackKey];
@@ -1461,7 +1633,7 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
       return null;
     }
 
-    async function fetchWiktionaryGrammar(word) {
+    async function fetchWiktionaryGrammar(word, depth = 0) {
       const cleanWord = String(word || '').replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '').trim();
       if (!cleanWord || cleanWord.length < 2) return null;
 
@@ -1484,20 +1656,17 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
           const wikitext = page?.revisions?.[0]?.slots?.main?.['*'] || '';
           if (!wikitext.includes('({{Sprache|Deutsch}})')) continue;
 
-          // Extract only the German section
           const deSection = wikitext.split(/\n==\s*[^=]/)[0];
 
-          // Check if it's an inflected form ({{Grundformverweis...}}) -> resolve lemma!
           const lemmaMatch = deSection.match(/\{\{Grundformverweis[^|}]*\|([^|}]+)/);
           if (lemmaMatch && lemmaMatch[1]) {
             const lemma = lemmaMatch[1].trim();
-            if (lemma && lemma.toLowerCase() !== term.toLowerCase()) {
-              const lemmaData = await fetchWiktionaryGrammar(lemma);
+            if (depth < 2 && lemma && lemma.toLowerCase() !== term.toLowerCase()) {
+              const lemmaData = await fetchWiktionaryGrammar(lemma, depth + 1);
               if (lemmaData) return lemmaData;
             }
           }
 
-          // Parse Noun Gender & Plural from {{Deutsch Substantiv Übersicht ...}}
           const genusMatch = deSection.match(/\|Genus\s*=\s*([mfn])/i);
           const pluralMatch = deSection.match(/\|Nominativ Plural(?:\s*1)?\s*=\s*([^\n|}]+)/i);
           if (genusMatch) {
@@ -1513,7 +1682,6 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
             };
           }
 
-          // Parse Verb forms (Präsens / Präteritum / Partizip II)
           if (/\{\{Wortart\|Verb\|Deutsch\}\}/.test(deSection)) {
             const praet = (deSection.match(/\|Präteritum_ich\s*=\s*([^\n|}]+)/i)?.[1] || '').trim();
             const part2 = (deSection.match(/\|Partizip II\s*=\s*([^\n|}]+)/i)?.[1] || '').trim();
@@ -1526,7 +1694,6 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
             };
           }
 
-          // Parse Adjective
           if (/\{\{Wortart\|Adjektiv\|Deutsch\}\}/.test(deSection)) {
             const komp = (deSection.match(/\|Komparativ\s*=\s*([^\n|}]+)/i)?.[1] || '').trim();
             const sup = (deSection.match(/\|Superlativ\s*=\s*([^\n|}]+)/i)?.[1] || '').trim();
@@ -1539,7 +1706,6 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
             };
           }
 
-          // Any other German word (Adverb, Konjunktion, Präposition, etc.)
           const posMatch = deSection.match(/\{\{Wortart\|([^|}]+)\|Deutsch\}\}/);
           if (posMatch) {
             return {
@@ -1555,6 +1721,7 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
     }
 
     async function translateSentenceQuickly(sentence) {
+      const scopeAtStart = localScope;
       const cleanSent = cleanSentenceKey(sentence);
       if (!cleanSent) return '';
       const existing = getBestSavedSentenceTranslation(cleanSent);
@@ -1566,7 +1733,7 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
         const d = await r.json();
         if (!Array.isArray(d?.[0])) return '';
         const ka = d[0].map(part => part?.[0] || '').join('').trim();
-        if (ka) {
+        if (ka && localScope === scopeAtStart) {
           state.aiCache[`__sent__::${cleanSent}`] = ka;
           saveState();
         }
@@ -1577,18 +1744,22 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
     }
 
     async function enrichMissingSynonymsForSavedWords() {
-      const words = Object.values(state.savedWords);
+      const scopeAtStart = localScope;
+      const pending = Object.values(state.savedWords)
+        .filter(w => !w.isPhrase && !(Array.isArray(w.synonyms) && w.synonyms.length > 0));
       let updated = false;
-      await Promise.all(words.map(async (w) => {
-        if (w.isPhrase) return;
-        if (Array.isArray(w.synonyms) && w.synonyms.length > 0) return;
-        const syns = await fetchGermanSynonymsFree(w.baseForm || w.word);
-        if (syns.length > 0) {
-          w.synonyms = syns;
-          w.updatedAt = Date.now();
-          updated = true;
-        }
-      }));
+      for (let i = 0; i < pending.length; i += 6) {
+        if (localScope !== scopeAtStart) return;
+        await Promise.all(pending.slice(i, i + 6).map(async (w) => {
+          const syns = await fetchGermanSynonymsFree(w.baseForm || w.word);
+          const current = state.savedWords[w.occId];
+          if (syns.length > 0 && current && localScope === scopeAtStart) {
+            current.synonyms = syns;
+            current.updatedAt = Date.now();
+            updated = true;
+          }
+        }));
+      }
       if (updated) saveState();
     }
 
@@ -1610,7 +1781,6 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
         const candidateModels = [...models];
         const keyFingerprint = apiKey.slice(-8);
 
-        // Cache available models per key in localStorage for 24h to avoid an extra network roundtrip on every click
         let cachedModels = null;
         try {
           const rawM = localStorage.getItem(KEYS.GEMINI_MODELS_CACHE);
@@ -1739,7 +1909,8 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
         .trim();
       if (!cleanTerm || cleanTerm.length < 2) return [];
       try {
-        const res = await fetch(`https://www.openthesaurus.de/synonyme/search?q=${encodeURIComponent(cleanTerm)}&format=application/json`);
+        const res = await fetch(`https://www.openthesaurus.de/synonyme/search?q=${encodeURIComponent(cleanTerm)}&format=application/json`,
+          { signal: AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined });
         if (!res.ok) return [];
         const data = await res.json();
         const found = [];
@@ -1810,12 +1981,56 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
       }
     }
 
-    async function fetchGeminiAnalysis(word, sentence, isPhrase = false, paragraphText = '') {
+    function validateGeminiResponse(value) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        throw new Error('Gemini-მა არასწორი JSON ობიექტი დააბრუნა. სცადეთ ხელახლა.');
+      }
+      const stringField = (key, max, fallback = '') => {
+        const v = value[key];
+        if (v == null) return fallback;
+        if (typeof v !== 'string') throw new Error(`Gemini პასუხში ველი „${key}“ არასწორი ტიპისაა.`);
+        return v.slice(0, max);
+      };
+      if (typeof value.georgianMeaning !== 'string' || !value.georgianMeaning.trim()) {
+        throw new Error('Gemini პასუხში ქართული მნიშვნელობა აკლია ან არასწორია.');
+      }
+      const cleanStringArray = (v, maxItems, maxLength) => Array.isArray(v)
+        ? v.filter(x => typeof x === 'string' && x.trim()).slice(0, maxItems).map(x => x.trim().slice(0, maxLength))
+        : [];
+      const cleanObjectArray = (v, fields, maxItems) => Array.isArray(v)
+        ? v.filter(x => x && typeof x === 'object' && !Array.isArray(x)).slice(0, maxItems).map(x => {
+            const out = {};
+            fields.forEach(([key, max]) => { if (typeof x[key] === 'string') out[key] = x[key].slice(0, max); });
+            return out;
+          })
+        : [];
+      return {
+        baseForm: stringField('baseForm', 180, ''),
+        article: stringField('article', 16, ''),
+        partOfSpeech: stringField('partOfSpeech', 80, ''),
+        rektion: stringField('rektion', 120, ''),
+        georgianMeaning: value.georgianMeaning.trim().slice(0, 300),
+        sentenceTranslation: stringField('sentenceTranslation', 1200, ''),
+        grammarNote: stringField('grammarNote', 600, ''),
+        synonyms: cleanStringArray(value.synonyms, 4, 80),
+        companionSurface: cleanStringArray(value.companionSurface, 4, 80),
+        sentences: cleanObjectArray(value.sentences, [['de', 1200], ['ka', 1200]], 100)
+          .filter(x => x.de && x.ka),
+        paragraphWords: cleanObjectArray(value.paragraphWords, [
+          ['surface', 140], ['sentence', 1200], ['baseForm', 180], ['article', 16],
+          ['partOfSpeech', 80], ['rektion', 120], ['georgianMeaning', 300], ['grammarNote', 600]
+        ], 500).map(x => ({ ...x, synonyms: Array.isArray(value.paragraphWords) ? cleanStringArray(
+          value.paragraphWords.find(y => y && y.surface === x.surface && y.sentence === x.sentence)?.synonyms, 4, 80
+        ) : [] })).filter(x => x.surface && x.georgianMeaning)
+      };
+    }
+
+    async function fetchGeminiAnalysis(word, sentence, isPhrase = false, paragraphText = '', skipShared = false) {
+      const scopeAtStart = localScope;
       const geminiKeys = getConfiguredGeminiKeys();
       const cleanSent = cleanSentenceKey(sentence);
       const cacheKey = `${normalizeGerman(word)}::${cleanSent}`;
 
-      // Check if this sentence was ALREADY translated (from cache or any saved word in the same sentence)
       const existingSentKa = getBestSavedSentenceTranslation(cleanSent);
 
       // 1. Check local browser cache first (0 API calls)
@@ -1826,9 +2041,10 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
       }
 
       // 2. Check Shared Community Cache in Firestore (0 API calls if any user translated it before!)
-      if (typeof window.lookupSharedLexicon === 'function') {
+      if (!skipShared && typeof window.lookupSharedLexicon === 'function') {
         try {
           const sharedHit = await window.lookupSharedLexicon(word, cleanSent, isPhrase);
+          if (localScope !== scopeAtStart) return null;
           if (sharedHit && sharedHit.source !== 'groq') {
             if (existingSentKa) sharedHit.sentenceTranslation = existingSentKa;
             else if (sharedHit.sentenceTranslation) {
@@ -1893,7 +2109,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
 
       let parsed;
       try {
-        parsed = await callGeminiWithFallbackModels(prompt, signal);
+        parsed = validateGeminiResponse(await callGeminiWithFallbackModels(prompt, signal));
       } catch (err) {
         if (err.name === 'AbortError') throw err;
         const rawMsg = err?.message || 'შეცდომა';
@@ -1907,7 +2123,8 @@ Return ONLY valid JSON (all explanations in natural Georgian):
         throw err;
       }
 
-      const finalSentenceKa = (parsed.sentenceTranslation || '').trim() || existingSentKa;
+      if (localScope !== scopeAtStart) return null;
+      const finalSentenceKa = parsed.sentenceTranslation.trim() || existingSentKa;
 
       const result = {
         word,
@@ -1981,7 +2198,6 @@ Return ONLY valid JSON (all explanations in natural Georgian):
             source: 'gemini-paragraph'
           };
           putCache(pwKey, entry);
-          // Store __para__ WITHOUT sentenceTranslation so it never leaks to other sentences!
           putCache(`${normSurf}::__para__`, { ...entry, sentenceTranslation: '' });
           newlyCachedEntries.push({ ...entry, _hostSentence: hostSentence });
         });
@@ -2058,6 +2274,36 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       }
     }
 
+    function isPlaceholder(value) {
+      const v = String(value || '').trim();
+      return !v || v === '—' || v.startsWith('მუშავდება AI') || v.startsWith('დააჭირეთ „✎')
+        || v.startsWith('წინადადების დეტალური');
+    }
+
+    function backfillSavedEntry(occId, analysis) {
+      const saved = state.savedWords[occId];
+      if (!saved) return;
+      let changed = false;
+      if (isPlaceholder(saved.georgianMeaning) && !isPlaceholder(analysis.georgianMeaning)) {
+        saved.georgianMeaning = analysis.georgianMeaning;
+        ['baseForm', 'article', 'partOfSpeech', 'rektion', 'grammarNote'].forEach(k => {
+          if (analysis[k]) saved[k] = analysis[k];
+        });
+        if (Array.isArray(analysis.synonyms) && analysis.synonyms.length) saved.synonyms = analysis.synonyms;
+        if (Array.isArray(analysis.companionSurface)) saved.companionSurface = analysis.companionSurface;
+        changed = true;
+      }
+      if (isPlaceholder(saved.sentenceTranslation) && !isPlaceholder(analysis.sentenceTranslation)) {
+        saved.sentenceTranslation = analysis.sentenceTranslation;
+        changed = true;
+      }
+      if (changed) {
+        saved.updatedAt = Date.now();
+        saveState();
+        renderDrawerWordList();
+      }
+    }
+
     function renderPopoverContent(analysis, savedEntry) {
       document.getElementById('popLoadingState').classList.add('hidden');
       document.getElementById('popMainBody').classList.remove('hidden');
@@ -2118,7 +2364,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
 
       document.getElementById('popBaseForm').textContent = analysis.baseForm || analysis.word;
 
-      const meaning = (savedEntry && savedEntry.georgianMeaning)
+      const meaning = (savedEntry && !isPlaceholder(savedEntry.georgianMeaning))
         ? savedEntry.georgianMeaning
         : (analysis.georgianMeaning || '—');
 
@@ -2127,7 +2373,8 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       document.getElementById('popMeaningEditRow').classList.add('hidden');
 
       document.getElementById('popSentenceTranslation').textContent =
-        (savedEntry && savedEntry.sentenceTranslation) || analysis.sentenceTranslation || '—';
+        (savedEntry && !isPlaceholder(savedEntry.sentenceTranslation) && savedEntry.sentenceTranslation)
+        || analysis.sentenceTranslation || '—';
 
       const synInfo = document.getElementById('popSynonymsInfo');
       const syns = (savedEntry && Array.isArray(savedEntry.synonyms) && savedEntry.synonyms.length > 0)
@@ -2213,28 +2460,41 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       }
 
       try {
-        const aiAnalysis = await fetchGeminiAnalysis(word, cleanSent, false, paragraphText);
+        const aiAnalysis = await fetchGeminiAnalysis(word, cleanSent, false, paragraphText, forceAiRefresh);
         if (aiAnalysis) {
           if (!aiAnalysis.sentenceTranslation) {
             aiAnalysis.sentenceTranslation = await translateSentenceQuickly(cleanSent);
           }
+          backfillSavedEntry(occId, aiAnalysis);
           if (state.activeSelection && state.activeSelection.occId === occId) {
             state.currentAnalysis = aiAnalysis;
             renderPopoverContent(aiAnalysis, state.savedWords[occId]);
-            clearActiveWordHighlights();
-            tokenEl.classList.add('word-active-primary');
-            if (sentSpan) sentSpan.classList.add('sentence-active');
-            highlightCompanionTokens(sIdx, tIdx, aiAnalysis.companionSurface);
-            positionPopoverNearRect(tokenEl.getBoundingClientRect());
+            const tok = document.querySelector(`.word-token[data-occ-id="${CSS.escape(occId)}"]`);
+            if (tok) {
+              clearActiveWordHighlights();
+              tok.classList.add('word-active-primary');
+              const span = tok.closest('.sentence-span');
+              if (span) span.classList.add('sentence-active');
+              highlightCompanionTokens(sIdx, tIdx, aiAnalysis.companionSurface);
+              positionPopoverNearRect(tok.getBoundingClientRect());
+            }
           }
+        } else if (state.activeSelection && state.activeSelection.occId === occId) {
+          showAnalysisUnavailable();
         }
       } catch (err) {
-        document.getElementById('popLoadingState').classList.add('hidden');
+        if (state.activeSelection && state.activeSelection.occId === occId) showAnalysisUnavailable();
         console.warn('Enrichment fallback:', err);
       }
     }
 
-    async function openPhraseAnalysis(phraseText, sentence, sentenceIdx, startTokenIdx, endTokenIdx, rangeRect) {
+    function showAnalysisUnavailable() {
+      document.getElementById('popLoadingState').classList.add('hidden');
+      const meaning = document.getElementById('popGeorgianMeaning');
+      if (meaning.textContent.startsWith('მუშავდება')) meaning.textContent = 'დააჭირეთ „✎ შეცვლა“-ს ან სცადეთ ↻';
+    }
+
+    async function openPhraseAnalysis(phraseText, sentence, sentenceIdx, startTokenIdx, endTokenIdx, rangeRect, forceAiRefresh = false) {
       const active = getActiveText();
       if (!active) return;
 
@@ -2288,16 +2548,23 @@ Return ONLY valid JSON (all explanations in natural Georgian):
         document.getElementById('popLoadingState').classList.remove('hidden');
       }
       try {
-        const aiAnalysis = await fetchGeminiAnalysis(phraseText, sentence, true, sentence);
-        if (aiAnalysis && state.activeSelection && state.activeSelection.occId === occId) {
-          state.currentAnalysis = aiAnalysis;
-          renderPopoverContent(aiAnalysis, state.savedWords[occId]);
-          positionPopoverNearRect(rangeRect);
+        const aiAnalysis = await fetchGeminiAnalysis(phraseText, sentence, true, sentence, forceAiRefresh);
+        if (aiAnalysis) backfillSavedEntry(occId, aiAnalysis);
+        if (state.activeSelection && state.activeSelection.occId === occId) {
+          if (aiAnalysis) {
+            state.currentAnalysis = aiAnalysis;
+            renderPopoverContent(aiAnalysis, state.savedWords[occId]);
+            positionPopoverNearRect(rangeRect);
+          } else {
+            showAnalysisUnavailable();
+          }
         }
       } catch (err) {
-        document.getElementById('popLoadingState').classList.add('hidden');
-        if (err?.name !== 'AbortError' && state.activeSelection && state.activeSelection.occId === occId && getConfiguredGeminiKeys().length > 0) {
-          document.getElementById('popGeorgianMeaning').textContent = '⚠️ AI დროებით დაკავებულია — სცადეთ ↻';
+        if (state.activeSelection && state.activeSelection.occId === occId) {
+          document.getElementById('popLoadingState').classList.add('hidden');
+          if (err?.name !== 'AbortError' && getConfiguredGeminiKeys().length > 0) {
+            document.getElementById('popGeorgianMeaning').textContent = '⚠️ AI დროებით დაკავებულია — სცადეთ ↻';
+          }
         }
       }
     }
@@ -2376,7 +2643,8 @@ Return ONLY valid JSON (all explanations in natural Georgian):
           state.activeSelection.sentenceIdx,
           state.activeSelection.startTokenIdx,
           state.activeSelection.endTokenIdx,
-          popRect
+          popRect,
+          true
         );
       } else {
         const tok = document.querySelector(`.word-token[data-occ-id="${CSS.escape(state.activeSelection.occId)}"]`);
@@ -2472,7 +2740,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       }
 
       delete state.deletedWordIds[sel.occId];
-      state.savedWords[sel.occId] = {
+      const entry = {
         occId: sel.occId,
         textId: sel.textId,
         textTitle: sel.textTitle,
@@ -2495,6 +2763,20 @@ Return ONLY valid JSON (all explanations in natural Georgian):
         color,
         updatedAt: Date.now()
       };
+      if (isPlaceholder(entry.georgianMeaning)) entry.georgianMeaning = '';
+      if (isPlaceholder(entry.sentenceTranslation)) entry.sentenceTranslation = '';
+      if (existing) {
+        ['georgianMeaning', 'sentenceTranslation'].forEach(k => {
+          if (!isPlaceholder(existing[k])) entry[k] = existing[k];
+        });
+        if (Array.isArray(existing.synonyms) && existing.synonyms.length) entry.synonyms = existing.synonyms;
+        if (['fallback', 'phrase', 'heuristic'].includes(an.source)) {
+          ['baseForm', 'article', 'partOfSpeech', 'rektion', 'grammarNote'].forEach(k => {
+            if (existing[k]) entry[k] = existing[k];
+          });
+        }
+      }
+      state.savedWords[sel.occId] = entry;
 
       saveState();
       renderReader();
@@ -2600,13 +2882,14 @@ Return ONLY valid JSON (all explanations in natural Georgian):
         </div>
       `).join('');
     }
+
     async function openFlashcardsModal() {
       const all = Object.values(state.savedWords);
       if (all.length === 0) {
         showToast('ჯერ მონიშნეთ მინიმუმ 1 სიტყვა ტექსტში');
         return;
       }
-      await enrichMissingSynonymsForSavedWords();
+      await Promise.race([enrichMissingSynonymsForSavedWords(), new Promise(r => setTimeout(r, 2500))]);
       const priority = { yellow: 1, orange: 2, green: 3 };
       state.flashcards = [...Object.values(state.savedWords)].sort((a, b) => (priority[a.color] || 9) - (priority[b.color] || 9));
       state.fcIdx = 0;
@@ -2685,7 +2968,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
         });
       }
       if (card.rektion) {
-        const prepMatch = card.rektion.match(/\b(an|auf|aus|bei|für|gegen|in|mit|nach|über|um|unter|von|vor|zu)\b/i);
+        const prepMatch = card.rektion.match(/(?<!\p{L})(an|auf|aus|bei|für|gegen|in|mit|nach|über|um|unter|von|vor|zu)(?!\p{L})/iu);
         if (prepMatch) targets.add(prepMatch[1].toLowerCase());
       }
 
@@ -2733,7 +3016,6 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       await enrichMissingSynonymsForSavedWords();
 
       const escCsv = (val) => `"${String(val || '').replace(/"/g, '""')}"`;
-      // No header row so Anki never imports a dummy "Front / Back" card
       const rows = [];
       Object.values(state.savedWords).forEach(w => {
         const frontHtml = `<div><b>${escapeHtml(w.georgianMeaning)}</b></div><div style="margin-top:8px;color:#475569;">${escapeHtml(w.sentenceTranslation || '')}</div>`;
@@ -2814,92 +3096,75 @@ Return ONLY valid JSON (all explanations in natural Georgian):
     }
 
     function migrateSavedWordsAfterTextEdit(textObj, oldContent, newContent) {
-      const textWords = Object.values(state.savedWords).filter(w => w.textId === textObj.id);
+      const textWords = Object.entries(state.savedWords).filter(([, w]) => w.textId === textObj.id);
       if (textWords.length === 0) return;
 
-      // Build map of new sentences & tokens
-      const paragraphs = newContent.split(/\n\s*\n/).filter(p => p.trim().length > 0);
-      let sIdx = 0;
       const newSentences = [];
-      paragraphs.forEach(p => {
+      newContent.split(/\n\s*\n/).filter(p => p.trim().length > 0).forEach(p => {
         splitSentencesWithOffsets(p.trim()).forEach(sObj => {
           newSentences.push({
-            sIdx: sIdx++,
+            sIdx: newSentences.length,
             text: sObj.text,
-            tokens: tokenizeGermanSentence(sObj.text).filter(t => t.type === 'word')
+            norms: tokenizeGermanSentence(sObj.text).filter(t => t.type === 'word').map(t => normalizeGerman(t.text))
           });
         });
       });
 
+      const options = [];
+      textWords.forEach(([, w], i) => {
+        const target = w.isPhrase
+          ? tokenizeGermanSentence(w.word || '').filter(t => t.type === 'word').map(t => normalizeGerman(t.text))
+          : [normalizeGerman(w.word)];
+        if (target.length === 0) return;
+        const oldStart = w.isPhrase ? w.startTokenIdx : w.tokenIdx;
+        newSentences.forEach(ns => {
+          for (let start = 0; start + target.length <= ns.norms.length; start++) {
+            if (!target.every((n, k) => ns.norms[start + k] === n)) continue;
+            const end = start + target.length - 1;
+            options.push({
+              i, ns, start, end,
+              occId: w.isPhrase
+                ? getPhraseOccurrenceId(textObj.id, ns.sIdx, start, end)
+                : getOccurrenceId(textObj.id, ns.sIdx, start),
+              rank: [ns.text === w.sentence ? 0 : 1, start === oldStart ? 0 : 1, Math.abs(ns.sIdx - w.sentenceIdx)]
+            });
+          }
+        });
+      });
+      options.sort((a, b) => a.rank[0] - b.rank[0] || a.rank[1] - b.rank[1] || a.rank[2] - b.rank[2]);
+
+      const placed = new Map();
+      const taken = new Set();
+      options.forEach(o => {
+        if (placed.has(o.i) || taken.has(o.occId)) return;
+        placed.set(o.i, o);
+        taken.add(o.occId);
+      });
+
+      const now = Date.now();
       const updatedMap = {};
-      // Keep words belonging to other texts untouched
       Object.entries(state.savedWords).forEach(([k, v]) => {
         if (v.textId !== textObj.id) updatedMap[k] = v;
       });
 
-      textWords.forEach(w => {
-        w.textTitle = textObj.title;
-        if (w.isPhrase) {
-          // Match phrase in new sentences
-          let matched = false;
-          for (const ns of newSentences) {
-            if (ns.text.includes(w.word)) {
-              const newOccId = getPhraseOccurrenceId(textObj.id, ns.sIdx, w.startTokenIdx, w.endTokenIdx);
-              updatedMap[newOccId] = { ...w, occId: newOccId, sentenceIdx: ns.sIdx, sentence: ns.text };
-              matched = true;
-              break;
-            }
-          }
-          if (!matched) {
-            updatedMap[w.occId] = w;
-          }
-          return;
-        }
-
-        // Single word: check same position first, then matching word in same or nearby sentence
-        const targetNorm = normalizeGerman(w.word);
-        let targetSent = newSentences.find(ns => ns.sIdx === w.sentenceIdx);
-        let targetTok = targetSent?.tokens.find(t => t.wordIdx === w.tokenIdx && normalizeGerman(t.text) === targetNorm);
-
-        if (!targetTok && targetSent) {
-          targetTok = targetSent.tokens.find(t => normalizeGerman(t.text) === targetNorm);
-        }
-        if (!targetTok) {
-          for (const ns of newSentences) {
-            const found = ns.tokens.find(t => normalizeGerman(t.text) === targetNorm);
-            if (found) {
-              targetSent = ns;
-              targetTok = found;
-              break;
-            }
-          }
-        }
-
-        if (targetSent && targetTok) {
-          const newOccId = getOccurrenceId(textObj.id, targetSent.sIdx, targetTok.wordIdx);
-          updatedMap[newOccId] = {
-            ...w,
-            occId: newOccId,
-            sentenceIdx: targetSent.sIdx,
-            tokenIdx: targetTok.wordIdx,
-            sentence: targetSent.text
-          };
+      textWords.forEach(([oldId, w], i) => {
+        const o = placed.get(i);
+        const base = { ...w, textTitle: textObj.title, updatedAt: now };
+        if (o) {
+          const position = w.isPhrase
+            ? { tokenIdx: o.start, startTokenIdx: o.start, endTokenIdx: o.end }
+            : { tokenIdx: o.start };
+          updatedMap[o.occId] = { ...base, ...position, occId: o.occId, sentenceIdx: o.ns.sIdx, sentence: o.ns.text };
         } else {
-          updatedMap[w.occId] = w;
+          const orphanId = oldId.includes('::orphan::') ? oldId : `${textObj.id}::orphan::${now.toString(36)}_${i}`;
+          updatedMap[orphanId] = { ...base, occId: orphanId, sentenceIdx: -1, tokenIdx: -1 };
         }
       });
 
-      const now = Date.now();
-      Object.entries(state.savedWords).forEach(([k, v]) => {
-        if (v.textId === textObj.id && !updatedMap[k]) {
-          state.deletedWordIds[k] = now;
-        }
+      textWords.forEach(([oldId]) => {
+        if (!updatedMap[oldId]) state.deletedWordIds[oldId] = now;
       });
-      Object.values(updatedMap).forEach(v => {
-        if (v.textId === textObj.id) {
-          v.updatedAt = now;
-        }
-      });
+      Object.keys(updatedMap).forEach(id => { delete state.deletedWordIds[id]; });
 
       state.savedWords = updatedMap;
     }
@@ -2955,9 +3220,18 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       showToast('ახალი ტექსტი დაემატა');
     }
 
-    function deleteActiveCustomText() {
+    async function deleteActiveCustomText() {
       const active = getActiveText();
       if (!active || active.id === 'welcome-intro') return;
+      const wordCount = Object.values(state.savedWords).filter(w => w.textId === active.id).length;
+      const wordNote = wordCount ? ` და მასში შენახული ${wordCount} სიტყვა` : '';
+      const ok = await showConfirmDialog(
+        'ტექსტის წაშლა',
+        `წაიშალოს ტექსტი „${active.title}“${wordNote}? აღდგენა შეუძლებელი იქნება.`,
+        'წაშლა',
+        true
+      );
+      if (!ok) return;
       state.texts = state.texts.filter(t => t.id !== active.id);
       state.deletedTextIds[active.id] = Date.now();
       Object.keys(state.savedWords).forEach(occId => {
@@ -3157,8 +3431,8 @@ Return ONLY valid JSON (all explanations in natural Georgian):
     function handleImportBackupFile(event) {
       const file = event.target?.files?.[0];
       if (!file) return;
-      if (file.size > 5 * 1024 * 1024) {
-        showToast('ფაილი ზედმეტად დიდია (მაქს. 5MB)');
+      if (file.size > 30 * 1024 * 1024) {
+        showToast('ფაილი ზედმეტად დიდია (მაქს. 30MB)');
         return;
       }
       const reader = new FileReader();
@@ -3169,10 +3443,11 @@ Return ONLY valid JSON (all explanations in natural Georgian):
             throw new Error('Invalid backup root');
           }
 
+          let skippedTexts = 0;
           if (Array.isArray(data.texts)) {
             const importNow = Date.now();
             const validTexts = data.texts
-              .filter(t => t && typeof t.id === 'string' && t.id.length <= 80 && typeof t.title === 'string' && typeof t.content === 'string')
+              .filter(t => t && typeof t.id === 'string' && t.id.length > 0 && t.id.length <= 80 && typeof t.title === 'string' && typeof t.content === 'string')
               .slice(0, LIMITS.MAX_TEXTS)
               .map(t => ({
                 id: t.id,
@@ -3186,6 +3461,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
                 delete state.deletedTextIds[t.id];
                 byId.set(t.id, t);
               });
+              skippedTexts = Math.max(0, byId.size - LIMITS.MAX_TEXTS);
               state.texts = Array.from(byId.values()).slice(0, LIMITS.MAX_TEXTS);
               if (!state.texts.some(t => t.id === WELCOME_TEXT.id)) {
                 state.texts.unshift(WELCOME_TEXT);
@@ -3261,7 +3537,9 @@ Return ONLY valid JSON (all explanations in natural Georgian):
           saveState();
           renderReader();
           renderDrawerWordList();
-          showToast('სარეზერვო ასლი წარმატებით აღდგა');
+          showToast(skippedTexts
+            ? `ასლი აღდგა, მაგრამ ლიმიტის გამო ${skippedTexts} ტექსტი ვერ დაემატა`
+            : 'სარეზერვო ასლი წარმატებით აღდგა');
         } catch (err) {
           showToast('ფაილის წაკითხვა ვერ მოხერხდა');
         }
@@ -3351,7 +3629,8 @@ Return ONLY valid JSON (all explanations in natural Georgian):
         if (snap.exists()) {
           const data = snap.data();
           if (data && data.georgianMeaning && data.source !== 'groq') {
-            return { ...data, source: 'shared-cache' };
+            const { sentences, paragraphWords, ...clean } = validateGeminiResponse(data);
+            return { ...clean, word, baseForm: clean.baseForm || word, source: 'shared-cache' };
           }
         }
       } catch (_) {}
@@ -3463,7 +3742,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
     const CLOUD_TOMBSTONE_MAX_AGE_MS = 60 * 24 * 60 * 60 * 1000;
     const CLOUD_PULL_THROTTLE_MS = 60 * 1000;
     const CLOUD_PULL_INTERVAL_MS = 5 * 60 * 1000;
-    const CLOUD_LAST_PULL_KEY = 'lte_cloud_last_pull_v2';
+    const CLOUD_LAST_PULL_KEY = 'lte_cloud_last_pull_v3';
     const CLOUD_LAST_PUSH_KEY = 'lte_cloud_last_push_v2';
 
     function cloudLocalKey(name) { return `${name}_${cloud.user.uid}`; }
@@ -3476,25 +3755,25 @@ Return ONLY valid JSON (all explanations in natural Georgian):
 
     function persistLocalState() {
       try {
-        localStorage.setItem(KEYS.TEXTS, JSON.stringify(state.texts));
-        localStorage.setItem(KEYS.ACTIVE_TEXT, state.activeTextId);
-        localStorage.setItem(KEYS.SAVED_WORDS, JSON.stringify(state.savedWords));
-        localStorage.setItem(KEYS.ACTIVE_TEXT_UPDATED_AT, String(state.activeTextUpdatedAt || 0));
-        localStorage.setItem(KEYS.DELETED_TEXT_IDS, JSON.stringify(state.deletedTextIds || {}));
-        localStorage.setItem(KEYS.DELETED_WORD_IDS, JSON.stringify(state.deletedWordIds || {}));
+        writeScoped(KEYS.TEXTS, JSON.stringify(state.texts));
+        writeScoped(KEYS.ACTIVE_TEXT, state.activeTextId);
+        writeScoped(KEYS.SAVED_WORDS, JSON.stringify(state.savedWords));
+        writeScoped(KEYS.ACTIVE_TEXT_UPDATED_AT, String(state.activeTextUpdatedAt || 0));
+        writeScoped(KEYS.DELETED_TEXT_IDS, JSON.stringify(state.deletedTextIds || {}));
+        writeScoped(KEYS.DELETED_WORD_IDS, JSON.stringify(state.deletedWordIds || {}));
       } catch (_) {}
     }
 
     function resetLocalUserData() {
-      state.texts = [WELCOME_TEXT];
-      state.activeTextId = WELCOME_TEXT.id;
-      state.activeTextUpdatedAt = 0;
-      state.savedWords = {};
-      state.deletedTextIds = {};
-      state.deletedWordIds = {};
+      resetWorkingState();
       persistLocalState();
       renderReader();
       renderDrawerWordList();
+    }
+
+    function cloudStr(v, max) { return String(v == null ? '' : v).slice(0, max); }
+    function cloudStrList(v, n, max) {
+      return Array.isArray(v) ? v.filter(s => typeof s === 'string').slice(0, n).map(s => s.slice(0, max)) : [];
     }
     function cloudNum(v) { return Number.isFinite(v) ? v : 0; }
 
@@ -3538,6 +3817,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
         getDocs(query(collection(cloud.db, 'users', uid, 'words'), where('syncedAt', '>', since))),
         getDocs(query(collection(cloud.db, 'users', uid, 'texts'), where('syncedAt', '>', since)))
       ]);
+      if (!cloud.user || cloud.user.uid !== uid) return false;
 
       cloud.pulledStamp = cloud.pulledStamp || new Map();
       let changed = false;
@@ -3630,6 +3910,8 @@ Return ONLY valid JSON (all explanations in natural Georgian):
     }
 
     async function pushToCloud(uid, { force = false, migrate = false } = {}) {
+      const userAtStart = cloud.user;
+      if (!userAtStart || userAtStart.uid !== uid) return 0;
       const { doc, setDoc, writeBatch, serverTimestamp, deleteField } = cloud.fs;
       const startedAt = Date.now();
       const since = force ? -1 : cloudReadNum(CLOUD_LAST_PUSH_KEY);
@@ -3688,15 +3970,17 @@ Return ONLY valid JSON (all explanations in natural Georgian):
 
       for (let i = 0; i < ops.length; i += CLOUD_BATCH_SIZE) {
         const batch = writeBatch(cloud.db);
+        if (!cloud.user || cloud.user.uid !== uid) return 0;
         ops.slice(i, i + CLOUD_BATCH_SIZE).forEach(op => batch.set(op.ref, op.data));
         await batch.commit();
       }
+      if (!cloud.user || cloud.user.uid !== uid) return 0;
 
       const metaDirty = migrate || (state.activeTextUpdatedAt || 0) > since;
       if (metaDirty) {
         const meta = {
-          email: cloud.user.email || '',
-          displayName: cloud.user.displayName || '',
+          email: userAtStart.email || '',
+          displayName: userAtStart.displayName || '',
           activeTextId: state.activeTextId,
           activeTextUpdatedAt: state.activeTextUpdatedAt || 0,
           schemaVersion: CLOUD_SCHEMA_VERSION,
@@ -3709,6 +3993,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
           meta.deletedWordIds = deleteField();
         }
         await setDoc(doc(cloud.db, 'users', uid), meta, { merge: true });
+        if (!cloud.user || cloud.user.uid !== uid) return 0;
       }
 
       cloudWriteNum(CLOUD_LAST_PUSH_KEY, startedAt - 1);
@@ -3733,6 +4018,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
 
         if (!cloud.initialHydrated) {
           const snap = await getDoc(doc(cloud.db, 'users', uid));
+          if (!cloud.user || cloud.user.uid !== uid) return;
           metaData = snap.exists() ? snap.data() : null;
           migrate = !metaData || (metaData.schemaVersion || 0) < CLOUD_SCHEMA_VERSION;
           if (metaData && migrate) {
@@ -3745,13 +4031,16 @@ Return ONLY valid JSON (all explanations in natural Georgian):
 
         if (!cloud.initialHydrated || opts.pull) {
           await pullFromCloud(uid);
+          if (!cloud.user || cloud.user.uid !== uid) return;
           if (metaData && !migrate && mergeCloudMeta(metaData)) {
             persistLocalState();
             renderReader();
           }
         }
 
+        if (!cloud.user || cloud.user.uid !== uid) return;
         await pushToCloud(uid, { force: migrate, migrate });
+        if (!cloud.user || cloud.user.uid !== uid) return;
         cloud.initialHydrated = true;
 
         const nowTime = new Date().toLocaleTimeString('ka-GE', { hour: '2-digit', minute: '2-digit' });
@@ -3783,15 +4072,64 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       if (cloud.triggersReady) return;
       cloud.triggersReady = true;
       const tryPull = () => {
-        if (!cloud.user || !cloud.initialHydrated) return;
+        if (!cloud.user) return;
         if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
         if (Date.now() - (cloud.lastPullAt || 0) < CLOUD_PULL_THROTTLE_MS) return;
         cloud.lastPullAt = Date.now();
         syncWithCloudNow({ pull: true });
       };
       document.addEventListener('visibilitychange', tryPull);
+      window.addEventListener('online', () => { if (cloud.user) syncWithCloudNow({ pull: true }); });
       window.addEventListener('focus', tryPull);
       setInterval(tryPull, CLOUD_PULL_INTERVAL_MS);
+    }
+
+    async function offerGuestImport() {
+      const texts = (readStoredJson(KEYS.TEXTS, null, Array.isArray) || [])
+        .filter(t => isPlainObject(t) && t.id && t.id !== WELCOME_TEXT.id && typeof t.content === 'string');
+      const words = Object.entries(readStoredJson(KEYS.SAVED_WORDS, null, isPlainObject) || {})
+        .filter(([, w]) => isPlainObject(w));
+      const key = readScoped(KEYS.GEMINI_KEY, null) || '';
+      if (!texts.length && !words.length && !key) return;
+
+      const keyNote = key ? ' და Gemini გასაღები' : '';
+      const question = `ამ ბრაუზერში ანგარიშის გარეშე შენახულია ${texts.length} ტექსტი, ${words.length} სიტყვა${keyNote}.\n\n` +
+        'გადავიტანოთ თქვენს ანგარიშში? დაეთანხმეთ მხოლოდ იმ შემთხვევაში, თუ ეს თქვენი მონაცემებია.';
+      const confirmed = await showConfirmDialog('სტუმრის მონაცემების გადმოტანა', question, 'გადმოტანა', false);
+      if (!confirmed) return;
+
+      const now = Date.now();
+      let skipped = 0;
+      texts.forEach(t => {
+        const i = state.texts.findIndex(x => x.id === t.id);
+        if (i >= 0) {
+          if ((t.updatedAt || 0) > (state.texts[i].updatedAt || 0)) state.texts[i] = { ...t, updatedAt: now };
+        } else if (state.texts.length < LIMITS.MAX_TEXTS) {
+          state.texts.push({ ...t, updatedAt: now });
+          delete state.deletedTextIds[t.id];
+        } else {
+          skipped++;
+        }
+      });
+      words.forEach(([id, w]) => {
+        const current = state.savedWords[id];
+        if (current && (current.updatedAt || 0) >= (w.updatedAt || 0)) return;
+        if (!current && Object.keys(state.savedWords).length >= LIMITS.MAX_SAVED_WORDS) { skipped++; return; }
+        state.savedWords[id] = { ...w, updatedAt: now };
+        delete state.deletedWordIds[id];
+      });
+      if (!state.geminiKey) state.geminiKey = key;
+      state.aiCache = { ...(readStoredJson(KEYS.AI_CACHE, null, isPlainObject) || {}), ...state.aiCache };
+
+      const stored = saveState();
+      if (stored && !skipped) {
+        [KEYS.TEXTS, KEYS.ACTIVE_TEXT, KEYS.SAVED_WORDS, KEYS.AI_CACHE, KEYS.GEMINI_KEY,
+          KEYS.ACTIVE_TEXT_UPDATED_AT, KEYS.DELETED_TEXT_IDS, KEYS.DELETED_WORD_IDS].forEach(k => {
+          try { localStorage.removeItem(scopedStorageKey(k, null)); } catch (_) {}
+        });
+      }
+      refreshScopeUI();
+      showToast(skipped ? `ლიმიტის გამო ${skipped} ჩანაწერი ვერ გადავიდა` : 'მონაცემები ანგარიშში გადავიდა');
     }
 
     async function initFirebaseCloud() {
@@ -3812,17 +4150,34 @@ Return ONLY valid JSON (all explanations in natural Georgian):
         setupCloudTriggers();
 
         authMod.onAuthStateChanged(cloud.auth, async (user) => {
+          clearTimeout(cloud.syncTimer);
           cloud.user = user || null;
           cloud.initialHydrated = false;
           cloud.pulledStamp = new Map();
+          cloud.lastPullAt = 0;
+          cloud.dirtyAfterFlight = false;
+          cloud.pullAfterFlight = false;
           updateAuthUI(user);
-          if (user) {
-            const owner = localStorage.getItem(KEYS.ACCOUNT_OWNER_UID);
-            if (owner && owner !== user.uid) resetLocalUserData();
-            try { localStorage.setItem(KEYS.ACCOUNT_OWNER_UID, user.uid); } catch (_) {}
-            setSetupNotice('');
-            await syncWithCloudNow();
+
+          const uid = user ? user.uid : null;
+          const previousUid = readSessionUid();
+          migrateLegacyLocalData(uid);
+          if (uid && readScoped(KEYS.TEXTS, uid) === null) cloudWriteNum(CLOUD_LAST_PULL_KEY, 0);
+          if (localScope !== uid) {
+            clearPrivateViews();
+            loadState(uid);
           }
+          writeSessionUid(uid);
+          refreshScopeUI();
+
+          if (!user) {
+            setSyncStatus('');
+            return;
+          }
+          try { localStorage.setItem(KEYS.ACCOUNT_OWNER_UID, uid); } catch (_) {}
+          setSetupNotice('');
+          await syncWithCloudNow();
+          if (previousUid !== uid && cloud.user && cloud.user.uid === uid) await offerGuestImport();
         });
       } catch (err) {
         console.warn('Firebase init warning:', err);
@@ -3852,22 +4207,41 @@ Return ONLY valid JSON (all explanations in natural Georgian):
     };
 
     window.signOutFromApp = async function () {
-      if (cloud.enabled && cloud.auth && cloud.authMod) {
+      if (cloud.enabled && cloud.auth && cloud.authMod && cloud.user) {
         try {
+          clearTimeout(cloud.syncTimer);
           await cloud.authMod.signOut(cloud.auth);
-        } catch (_) {}
+          closeAccountModal();
+          showToast('ანგარიშიდან გამოხვედით');
+        } catch (err) {
+          console.warn('Sign-out failed:', err);
+          showToast('ანგარიშიდან გამოსვლა ვერ მოხერხდა. სცადეთ ხელახლა.');
+        }
+        return;
       }
       cloud.user = null;
       cloud.initialHydrated = false;
+      clearPrivateViews();
+      writeSessionUid(null);
+      loadState(null);
       updateAuthUI(null);
+      refreshScopeUI();
       closeAccountModal();
       showToast('ანგარიშიდან გამოხვედით');
     };
 
     // Initialize Application & Event Listeners
     document.addEventListener('DOMContentLoaded', () => {
-      loadState();
+      migrateLegacyLocalData(null);
+      loadState(readSessionUid());
       trackUniqueVisitor();
+
+      let otherTabTimer = null;
+      window.addEventListener('storage', (e) => {
+        if (!e.key || !e.key.endsWith(`__${localScope || 'guest'}`)) return;
+        clearTimeout(otherTabTimer);
+        otherTabTimer = setTimeout(reloadFromOtherTab, 80);
+      });
       updateApiStatusPill();
       renderReader();
       renderAiQuotaDashboard();

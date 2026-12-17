@@ -299,9 +299,9 @@
           <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-green-200 border border-green-500"></span> ნასწავლი</span>
         </div>
         <div class="flex items-center gap-3">
-          <span id="visitorStatsFooter" class="inline-flex items-center gap-1.5 text-slate-500 font-medium" title="ამ ბრაუზერში დაფიქსირებული მოწყობილობები">
+          <span id="visitorStatsFooter" class="inline-flex items-center gap-1.5 text-slate-500 font-medium" title="უნიკალური მომხმარებლები">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-            <span>მოწყობილობა: <strong id="uniqueUsersCountLabel">1</strong></span>
+            <span>მომხმარებელი: <strong id="uniqueUsersCountLabel">1</strong></span>
           </span>
           <span>•</span>
           <span id="wordCountLabel">0 სიტყვა</span>
@@ -482,23 +482,42 @@
             <div id="hwScoreBadge" class="hidden px-4 py-2 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-900 font-bold text-base shrink-0"></div>
           </div>
 
-          <!-- Corrected inline text (red strikethrough + green fix) -->
+          <!-- Sentence-by-sentence correction -->
           <div class="space-y-1.5">
-            <div class="text-xs font-bold uppercase tracking-wider text-slate-400">გასწორებული ტექსტი</div>
-            <div id="hwInlineDiff" class="p-4 sm:p-5 rounded-2xl bg-[#FAF9F6] border border-stone-200/80 font-serif text-base sm:text-lg leading-relaxed text-slate-900"></div>
+            <div class="text-xs font-bold uppercase tracking-wider text-slate-400">გასწორებული ტექსტი — წინადადებების მიხედვით</div>
+            <ol id="hwInlineDiff" class="list-decimal list-inside space-y-3 p-4 sm:p-5 rounded-2xl bg-[#FAF9F6] border border-stone-200/80 font-serif text-base sm:text-lg leading-relaxed text-slate-900"></ol>
           </div>
 
-          <!-- Clean final German text -->
-          <div class="space-y-1.5">
-            <div class="text-xs font-bold uppercase tracking-wider text-slate-400">საბოლოო გამართული ვარიანტი</div>
-            <div id="hwCleanCorrected" class="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200/80 font-serif text-sm sm:text-base leading-relaxed text-emerald-950"></div>
-          </div>
-
-          <!-- Mistakes Explanation List -->
+          <!-- Grammar / usage explanations -->
           <div id="hwMistakesSection" class="hidden space-y-2.5">
             <h3 class="text-sm sm:text-base font-bold text-slate-900">შეცდომების ახსნა</h3>
             <div id="hwMistakesList" class="space-y-2.5"></div>
           </div>
+
+          <!-- Consolidated spelling corrections -->
+          <div id="hwSpellingSection" class="hidden space-y-2.5">
+            <h3 class="text-sm sm:text-base font-bold text-slate-900">მართლწერის შეცდომები</h3>
+            <div id="hwSpellingList" class="p-3.5 rounded-2xl border border-amber-200 bg-amber-50/60 space-y-2 text-sm"></div>
+          </div>
+
+          <!-- Missing Words Section (___) with Optional Add to Dictionary -->
+          <div id="hwMissingSection" class="hidden space-y-2.5 pt-2 border-t border-stone-100">
+            <div>
+              <h3 class="text-sm sm:text-base font-bold text-indigo-950">გამოტოვებული / ახალი სიტყვები</h3>
+              <p class="text-xs text-slate-500">სურვილისამებრ დაამატე შენს ლექსიკონში (Flashcards-სა და Anki-ში).</p>
+            </div>
+            <div id="hwMissingList" class="space-y-2.5"></div>
+          </div>
+
+          <!-- Optional complete corrected version, deliberately placed last -->
+          <details id="hwFinalVersionDetails" class="group border border-emerald-200 rounded-2xl overflow-hidden">
+            <summary class="cursor-pointer list-none flex items-center justify-between gap-3 p-4 bg-emerald-50/60 text-emerald-950 font-semibold text-sm">
+              <span>საბოლოო მთლიანი გამართული ტექსტი</span>
+              <span class="text-emerald-700 transition-transform group-open:rotate-180">⌄</span>
+            </summary>
+            <ol id="hwCleanCorrected" class="list-decimal list-inside space-y-2 p-4 sm:p-5 font-serif text-sm sm:text-base leading-relaxed text-emerald-950"></ol>
+            <p class="px-4 pb-3 text-xs text-emerald-800">თითოეულ სიტყვაზე დაჭერით მიიღებ ქართულ განმარტებასა და გრამატიკულ ინფორმაციას.</p>
+          </details>
 
           <!-- Missing Words Section (___) with Optional Add to Dictionary -->
           <div id="hwMissingSection" class="hidden space-y-2.5 pt-2 border-t border-stone-100">
@@ -1097,7 +1116,7 @@
     const WELCOME_TEXT = {
       id: 'welcome-intro',
       title: 'Willkommen',
-      content: `Willkommen bei LiesTexteEinfach.ge!
+      content: `Willkommen bei LearnDeutschEinfach.ge!
 
 Diese Website wurde entwickelt, um das Lesen und Bearbeiten deutscher Texte während des Sprachenlernens einfacher, übersichtlicher und effektiver zu gestalten. Sie hilft Ihnen dabei, neue Wörter direkt im Satzzusammenhang zu verstehen und Ihren Wortschatz Schritt für Schritt zu erweitern.
 
@@ -1520,12 +1539,6 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
       renderReader();
     }
 
-    // Only known CSS highlight classes may be created from imported/cloud data.
-    // This prevents untrusted color values from becoming class names.
-    function normalizeHighlightColor(value) {
-      return ['yellow', 'orange', 'green'].includes(value) ? value : 'none';
-    }
-
     function renderReader() {
       renderTextSwitcher();
       const active = getActiveText();
@@ -1557,16 +1570,14 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
             const savedEntry = state.savedWords[occId];
             let hlClass = '';
 
-            const savedColor = normalizeHighlightColor(savedEntry?.color);
-            if (savedColor !== 'none') {
-              hlClass = `hl-${savedColor}`;
+            if (savedEntry && savedEntry.color && savedEntry.color !== 'none') {
+              hlClass = `hl-${savedEntry.color}`;
             } else {
               const coveringPhrase = phraseMarks.find(
                 pm => tok.wordIdx >= pm.startTokenIdx && tok.wordIdx <= pm.endTokenIdx
               );
               if (coveringPhrase) {
-                const phraseColor = normalizeHighlightColor(coveringPhrase.color);
-                if (phraseColor !== 'none') hlClass = `phrase-hl-${phraseColor}`;
+                hlClass = `phrase-hl-${coveringPhrase.color}`;
               }
             }
 
@@ -3249,7 +3260,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `LiesTexteEinfach_Anki_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.download = `LearnDeutschEinfach_Anki_${new Date().toISOString().slice(0, 10)}.csv`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -3614,7 +3625,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
 
     function exportBackupJSON() {
       const payload = {
-        app: 'LiesTexteEinfach.ge',
+        app: 'LearnDeutschEinfach.ge',
         version: 1,
         exportedAt: new Date().toISOString(),
         texts: state.texts,
@@ -3626,7 +3637,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `LiesTexteEinfach_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `LearnDeutschEinfach_Backup_${new Date().toISOString().slice(0, 10)}.json`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -4114,14 +4125,25 @@ Return ONLY valid JSON (all explanations in natural Georgian):
     }
 
     function mergeCloudMeta(data) {
-      if (!data || !data.activeTextId) return false;
-      if ((data.activeTextUpdatedAt || 0) > (state.activeTextUpdatedAt || 0) &&
+      let changed = false;
+      if (data && data.activeTextId &&
+          (data.activeTextUpdatedAt || 0) > (state.activeTextUpdatedAt || 0) &&
           state.texts.some(t => t.id === data.activeTextId)) {
         state.activeTextId = data.activeTextId;
         state.activeTextUpdatedAt = data.activeTextUpdatedAt;
-        return true;
+        changed = true;
       }
-      return false;
+      if (data && Array.isArray(data.hwHistory)) {
+        const byId = new Map((state.hwHistory || []).map(h => [h.id, h]));
+        data.hwHistory.forEach(h => {
+          if (h && h.id && !byId.has(h.id)) byId.set(h.id, h);
+        });
+        state.hwHistory = Array.from(byId.values())
+          .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+          .slice(0, LIMITS.MAX_HW_HISTORY);
+        changed = true;
+      }
+      return changed;
     }
 
     async function pushToCloud(uid, { force = false, migrate = false } = {}) {
@@ -4191,7 +4213,8 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       }
       if (!cloud.user || cloud.user.uid !== uid) return 0;
 
-      const metaDirty = migrate || (state.activeTextUpdatedAt || 0) > since;
+      const metaDirty = migrate || (state.activeTextUpdatedAt || 0) > since
+        || (state.hwHistory || []).some(h => (h?.createdAt || 0) > since);
       if (metaDirty) {
         const meta = {
           email: userAtStart.email || '',
@@ -4202,27 +4225,6 @@ Return ONLY valid JSON (all explanations in natural Georgian):
           schemaVersion: CLOUD_SCHEMA_VERSION,
           updatedAt: startedAt
         };
-    function mergeCloudMeta(data) {
-      let changed = false;
-      if (data && data.activeTextId &&
-          (data.activeTextUpdatedAt || 0) > (state.activeTextUpdatedAt || 0) &&
-          state.texts.some(t => t.id === data.activeTextId)) {
-        state.activeTextId = data.activeTextId;
-        state.activeTextUpdatedAt = data.activeTextUpdatedAt;
-        changed = true;
-      }
-      if (data && Array.isArray(data.hwHistory)) {
-        const byId = new Map((state.hwHistory || []).map(h => [h.id, h]));
-        data.hwHistory.forEach(h => {
-          if (h && h.id && !byId.has(h.id)) byId.set(h.id, h);
-        });
-        state.hwHistory = Array.from(byId.values())
-          .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
-          .slice(0, LIMITS.MAX_HW_HISTORY);
-        changed = true;
-      }
-      return changed;
-    }
         await setDoc(doc(cloud.db, 'users', uid), meta, { merge: true });
         if (!cloud.user || cloud.user.uid !== uid) return 0;
       }
@@ -4428,7 +4430,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       } catch (err) {
         const code = err?.code || '';
         if (code === 'auth/unauthorized-domain') {
-          setSetupNotice('Firebase Console → Authentication → Settings → Authorized domains-ში დაამატეთ დომენი: liestexteeinfach.github.io');
+          setSetupNotice('Firebase Console → Authentication → Settings → Authorized domains-ში დაამატეთ დომენი: learndeutscheinfach.github.io');
         } else if (code === 'auth/popup-closed-by-user') {
           setSetupNotice('');
         } else {
@@ -4763,42 +4765,6 @@ Return ONLY valid JSON: {"promptText": "...", "answerText": "..."}`
       await runHomeworkGrading(promptText, answerText);
     }
 
-    function normalizeHomeworkResult(raw) {
-      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-        throw new Error('Invalid homework result');
-      }
-      const asText = (value, max = 5000) => typeof value === 'string' ? value.slice(0, max) : '';
-      const segments = Array.isArray(raw.segments) ? raw.segments.slice(0, 500).flatMap(seg => {
-        if (!seg || typeof seg !== 'object') return [];
-        if (seg.type === 'ok' && typeof seg.text === 'string') return [{ type: 'ok', text: asText(seg.text, 2000) }];
-        if (seg.type === 'fix' && typeof seg.wrong === 'string' && typeof seg.correct === 'string') {
-          return [{ type: 'fix', wrong: asText(seg.wrong, 500), correct: asText(seg.correct, 500) }];
-        }
-        if (seg.type === 'gap' && typeof seg.correct === 'string') return [{ type: 'gap', correct: asText(seg.correct, 500) }];
-        return [];
-      }) : [];
-      const mistakes = Array.isArray(raw.mistakes) ? raw.mistakes.slice(0, 100).flatMap(m => {
-        if (!m || typeof m !== 'object' || typeof m.wrong !== 'string' || typeof m.correct !== 'string') return [];
-        return [{ wrong: asText(m.wrong, 500), correct: asText(m.correct, 500), explanation: asText(m.explanation, 1500) }];
-      }) : [];
-      const missingWords = Array.isArray(raw.missingWords) ? raw.missingWords.slice(0, 100).flatMap(w => {
-        if (!w || typeof w !== 'object') return [];
-        const word = asText(w.word, 140);
-        const baseForm = asText(w.baseForm, 180);
-        const georgianMeaning = asText(w.georgianMeaning, 300);
-        if (!word && !baseForm) return [];
-        return [{ word, baseForm: baseForm || word, article: asText(w.article, 16), georgianMeaning, note: asText(w.note, 600) }];
-      }) : [];
-      return {
-        score: asText(raw.score, 30),
-        summary: asText(raw.summary, 2000),
-        correctedText: asText(raw.correctedText, 20000),
-        segments,
-        mistakes,
-        missingWords
-      };
-    }
-
     async function runHomeworkGrading(promptText, answerText) {
       const level = document.getElementById('hwLevelSelect')?.value || 'B1';
       const includeScore = !!document.getElementById('hwIncludeScoreToggle')?.checked;
@@ -4815,9 +4781,11 @@ Important rules:
    - {"type":"ok","text":"..."} for unchanged text
    - {"type":"fix","wrong":"...","correct":"..."} for a corrected mistake
    - {"type":"gap","correct":"..."} for a filled blank ("___")
-3. Explain each mistake clearly in Georgian in "mistakes".
-4. List missing/unknown words in "missingWords" with German baseForm (including article der/die/das for nouns), Georgian meaning, and short usage note in Georgian.
-5. ${includeScore ? 'Provide a fair score out of 10 in "score" (e.g. "8 / 10").' : 'Return empty string "" for "score".'}
+3. In "mistakes", explain ONLY grammar, word order, case, verb government, and word-choice mistakes. Group explanations by sentence. Do NOT put spelling/typing errors here.
+4. Put ALL spelling/orthographic errors from the entire answer into ONE separate array "spellingMistakes". Each item must contain only "wrong" and "correct". Do not repeat the same misspelling multiple times; list each distinct correction once.
+5. List missing/unknown words in "missingWords" with German baseForm (including article der/die/das for nouns), Georgian meaning, and short usage note in Georgian.
+6. For the final corrected text, keep the learner's approximate CEFR level and prefer familiar vocabulary. Do not unnecessarily replace simple correct words with advanced synonyms. Include a word-by-word dictionary-ready analysis in "finalWords" for the corrected text: surface, baseForm, partOfSpeech in Georgian, article for nouns, Georgian meaning, and 1-3 simple German synonyms where natural. Avoid inventing synonyms for function words or where no good synonym exists.
+7. ${includeScore ? 'Provide a fair score out of 10 in "score" (e.g. "8 / 10").' : 'Return empty string "" for "score".'}
 
 Return ONLY valid JSON:
 {
@@ -4825,11 +4793,12 @@ Return ONLY valid JSON:
   "summary": "encouraging summary in Georgian",
   "correctedText": "clean final correct German text",
   "segments": [{"type":"ok","text":"..."}],
-  "mistakes": [{"wrong":"...","correct":"...","explanation":"Georgian explanation"}],
-  "missingWords": [{"word":"...","baseForm":"der/die/das ... or infinitive","article":"der/die/das or empty","georgianMeaning":"...","note":"short Georgian note"}]
+  "mistakes": [{"sentence": 1, "wrong":"...","correct":"...","explanation":"Georgian explanation"}],
+  "spellingMistakes": [{"wrong":"...","correct":"..."}],
+  "missingWords": [{"word":"...","baseForm":"der/die/das ... or infinitive","article":"der/die/das or empty","georgianMeaning":"...","note":"short Georgian note"}],
+  "finalWords": [{"surface":"...","baseForm":"...","partOfSpeech":"არსებითი სახელი / ზმნა / ზედსართავი სახელი / ...","article":"der/die/das or empty","georgianMeaning":"...","synonyms":["..."]}]
 }`;
-        const rawResult = await callGeminiMultimodalJson([{ text: prompt }]);
-        const result = normalizeHomeworkResult(rawResult);
+        const result = await callGeminiMultimodalJson([{ text: prompt }]);
         const record = {
           id: 'hw_' + Date.now().toString(36),
           createdAt: Date.now(),
@@ -4852,83 +4821,165 @@ Return ONLY valid JSON:
       }
     }
 
+    function splitHomeworkSentences(text) {
+      return String(text || '').replace(/\s+/g, ' ').trim().match(/[^.!?]+[.!?]+|[^.!?]+$/g)?.map(x => x.trim()).filter(Boolean) || [];
+    }
+
+    function renderHomeworkDiffList(segments, fallbackText) {
+      const items = [];
+      let currentHtml = '';
+      let plain = '';
+      const pushChar = (ch, type) => {
+        const safe = escapeHtml(ch);
+        if (type === 'fix') currentHtml += `<span class="line-through text-rose-600 bg-rose-50 px-0.5 rounded">${safe}</span>`;
+        else if (type === 'correct') currentHtml += `<span class="text-emerald-700 font-semibold bg-emerald-50 px-0.5 rounded">${safe}</span>`;
+        else if (type === 'gap') currentHtml += `<span class="text-indigo-700 font-semibold bg-indigo-50 px-0.5 rounded">${safe}</span>`;
+        else currentHtml += safe;
+        plain += ch;
+        if (/[.!?]/.test(ch)) {
+          items.push(currentHtml.trim());
+          currentHtml = '';
+          plain = '';
+        }
+      };
+      (Array.isArray(segments) ? segments : []).forEach(seg => {
+        if (seg.type === 'fix') {
+          for (const ch of String(seg.wrong || '')) pushChar(ch, 'fix');
+          if (seg.wrong && seg.correct) pushChar(' ', 'ok');
+          for (const ch of String(seg.correct || '')) pushChar(ch, 'correct');
+        } else {
+          const style = seg.type === 'gap' ? 'gap' : 'ok';
+          const value = seg.type === 'gap' ? (seg.correct || '') : (seg.text || '');
+          for (const ch of String(value)) pushChar(ch, style);
+        }
+      });
+      if (currentHtml.trim()) items.push(currentHtml.trim());
+      if (!items.length) return splitHomeworkSentences(fallbackText).map(x => escapeHtml(x));
+      return items;
+    }
+
+    function renderFinalWordButtons(text, finalWords) {
+      const lookup = new Map();
+      (Array.isArray(finalWords) ? finalWords : []).forEach(item => {
+        if (item && item.surface) lookup.set(normalizeGerman(item.surface), item);
+      });
+      const tokens = String(text || '').match(/\p{L}[\p{L}\p{M}'’\-]*/gu) || [];
+      let cursor = 0;
+      let html = '';
+      const re = /\p{L}[\p{L}\p{M}'’\-]*/gu;
+      let m;
+      while ((m = re.exec(String(text || ''))) !== null) {
+        html += escapeHtml(String(text).slice(cursor, m.index));
+        const word = m[0];
+        const info = lookup.get(normalizeGerman(word)) || null;
+        const payload = info ? JSON.stringify(info) : '';
+        html += `<button type="button" class="hw-final-word underline decoration-dotted decoration-emerald-500 underline-offset-4 hover:bg-emerald-100 rounded px-0.5" data-word="${escapeHtml(word)}" data-info="${escapeHtml(payload)}" aria-label="${escapeHtml(word)} — სიტყვის განმარტება">${escapeHtml(word)}</button>`;
+        cursor = m.index + word.length;
+      }
+      html += escapeHtml(String(text || '').slice(cursor));
+      return html;
+    }
+
     function renderHwResult(record) {
       const card = document.getElementById('hwResultCard');
       if (!card || !record?.result) return;
-      let r;
-      try { r = normalizeHomeworkResult(record.result); }
-      catch (_) {
-        card.classList.add('hidden');
-        showToast('შენახული დავალების შედეგი დაზიანებულია ან არასწორი ფორმატისაა');
-        return;
-      }
-
-      document.getElementById('hwResultSummary').textContent = r.summary;
+      const r = record.result;
+      document.getElementById('hwResultSummary').textContent = r.summary || '';
       const scoreBadge = document.getElementById('hwScoreBadge');
-      if (record.includeScore && r.score) {
-        scoreBadge.textContent = r.score;
-        scoreBadge.classList.remove('hidden');
-      } else {
-        scoreBadge.classList.add('hidden');
-      }
+      if (record.includeScore && r.score) { scoreBadge.textContent = r.score; scoreBadge.classList.remove('hidden'); }
+      else scoreBadge.classList.add('hidden');
 
       const diffEl = document.getElementById('hwInlineDiff');
-      if (Array.isArray(r.segments) && r.segments.length > 0) {
-        diffEl.innerHTML = r.segments.map(seg => {
-          if (seg.type === 'fix') {
-            return `<span class="line-through text-rose-600 bg-rose-50 px-1 rounded">${escapeHtml(seg.wrong)}</span> <span class="text-emerald-700 font-semibold bg-emerald-50 px-1 rounded">${escapeHtml(seg.correct)}</span>`;
-          }
-          if (seg.type === 'gap') {
-            return `<span class="text-indigo-700 font-semibold bg-indigo-50 border border-indigo-200 px-1.5 rounded">${escapeHtml(seg.correct)}</span>`;
-          }
-          return escapeHtml(seg.text || '');
-        }).join(' ');
-      } else {
-        diffEl.textContent = r.correctedText || record.answerText || '';
-      }
-
-      document.getElementById('hwCleanCorrected').textContent = r.correctedText || '';
+      const diffItems = renderHomeworkDiffList(r.segments, r.correctedText || record.answerText);
+      diffEl.innerHTML = diffItems.map(item => `<li class="pl-1">${item}</li>`).join('');
 
       const mSec = document.getElementById('hwMistakesSection');
       const mList = document.getElementById('hwMistakesList');
-      if (Array.isArray(r.mistakes) && r.mistakes.length > 0) {
+      if (Array.isArray(r.mistakes) && r.mistakes.length) {
         mSec.classList.remove('hidden');
         mList.innerHTML = r.mistakes.map(m => `
           <div class="p-3.5 rounded-2xl border border-stone-200 bg-stone-50/70 space-y-1 text-xs sm:text-sm">
-            <div class="font-serif">
-              <span class="line-through text-rose-600">${escapeHtml(m.wrong)}</span>
-              <span class="mx-1.5 text-slate-400">→</span>
-              <span class="font-bold text-emerald-700">${escapeHtml(m.correct)}</span>
-            </div>
-            <p class="text-slate-600 leading-relaxed">${escapeHtml(m.explanation)}</p>
-          </div>
-        `).join('');
-      } else {
-        mSec.classList.add('hidden');
-      }
+            <div class="font-serif"><span class="line-through text-rose-600">${escapeHtml(m.wrong || '')}</span><span class="mx-1.5 text-slate-400">→</span><span class="font-bold text-emerald-700">${escapeHtml(m.correct || '')}</span></div>
+            <p class="text-slate-600 leading-relaxed">${escapeHtml(m.explanation || '')}</p>
+          </div>`).join('');
+      } else { mSec.classList.add('hidden'); mList.innerHTML = ''; }
+
+      const spelling = Array.isArray(r.spellingMistakes) ? r.spellingMistakes : [];
+      const spellingSection = document.getElementById('hwSpellingSection');
+      const spellingList = document.getElementById('hwSpellingList');
+      if (spelling.length) {
+        spellingSection.classList.remove('hidden');
+        const unique = new Map();
+        spelling.forEach(x => { if (x?.wrong && x?.correct) unique.set(`${x.wrong}=>${x.correct}`, x); });
+        spellingList.innerHTML = Array.from(unique.values()).map(x => `<div class="flex flex-wrap items-center gap-2"><span class="line-through text-rose-700">${escapeHtml(x.wrong)}</span><span class="text-slate-400">→</span><strong class="text-emerald-800">${escapeHtml(x.correct)}</strong></div>`).join('');
+      } else { spellingSection.classList.add('hidden'); spellingList.innerHTML = ''; }
 
       const gSec = document.getElementById('hwMissingSection');
       const gList = document.getElementById('hwMissingList');
-      if (Array.isArray(r.missingWords) && r.missingWords.length > 0) {
+      if (Array.isArray(r.missingWords) && r.missingWords.length) {
         gSec.classList.remove('hidden');
         gList.innerHTML = r.missingWords.map((mw, idx) => `
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3.5 rounded-2xl border border-indigo-100 bg-indigo-50/40">
-            <div class="text-xs sm:text-sm space-y-0.5">
-              <div class="font-bold font-serif text-indigo-950">${escapeHtml(mw.baseForm || mw.word)} <span class="font-sans font-semibold text-slate-700">— ${escapeHtml(mw.georgianMeaning)}</span></div>
-              ${mw.note ? `<div class="text-xs text-slate-600">${escapeHtml(mw.note)}</div>` : ''}
-            </div>
-            <button type="button" onclick="addHwWordToDictionary(${idx})" class="px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-600 hover:text-white text-indigo-700 border border-indigo-200 text-xs font-semibold shrink-0 transition-colors">
-              + ლექსიკონში დამატება
-            </button>
-          </div>
-        `).join('');
-      } else {
-        gSec.classList.add('hidden');
-      }
+            <div class="text-xs sm:text-sm space-y-0.5"><div class="font-bold font-serif text-indigo-950">${escapeHtml(mw.baseForm || mw.word || '')} <span class="font-sans font-semibold text-slate-700">— ${escapeHtml(mw.georgianMeaning || '')}</span></div>${mw.note ? `<div class="text-xs text-slate-600">${escapeHtml(mw.note)}</div>` : ''}</div>
+            <button type="button" onclick="addHwWordToDictionary(${idx})" class="px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-600 hover:text-white text-indigo-700 border border-indigo-200 text-xs font-semibold shrink-0 transition-colors">+ ლექსიკონში დამატება</button>
+          </div>`).join('');
+      } else { gSec.classList.add('hidden'); gList.innerHTML = ''; }
 
+      const clean = document.getElementById('hwCleanCorrected');
+      const sentences = splitHomeworkSentences(r.correctedText || record.answerText || '');
+      clean.innerHTML = sentences.map(sentence => `<li class="pl-1">${renderFinalWordButtons(sentence, r.finalWords)}</li>`).join('');
+      document.getElementById('hwFinalVersionDetails').open = false;
       card.classList.remove('hidden');
       card.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
+
+    const homeworkWordCache = new Map();
+    async function openHomeworkWord(button) {
+      const word = button.dataset.word || button.textContent.trim();
+      const card = button.closest('li');
+      const context = card ? card.textContent.trim() : word;
+      let info = null;
+      try { info = button.dataset.info ? JSON.parse(button.dataset.info) : null; } catch (_) {}
+      if (!info || !info.georgianMeaning || !info.baseForm || !info.partOfSpeech) {
+        const key = normalizeGerman(word) + '::' + context;
+        info = homeworkWordCache.get(key) || null;
+        if (!info) {
+          if (!getConfiguredGeminiKeys().length) { showToast('სიტყვის განმარტებისთვის ჯერ Gemini API გასაღები დაამატე'); return; }
+          showToast(`მუშავდება სიტყვის „${word}“ განმარტება...`);
+          const prompt = `You are a German-Georgian vocabulary teacher. Analyze the German word exactly as used in this context: "${word}". Context: "${context}". Return ONLY JSON with surface, baseForm (for nouns include der/die/das; for verbs infinitive; adjectives dictionary form), partOfSpeech in Georgian, article (der/die/das or empty), georgianMeaning in Georgian, and synonyms (0-3 simple German synonyms; empty array if none). Be accurate; do not invent. JSON schema: {"surface":"","baseForm":"","partOfSpeech":"","article":"","georgianMeaning":"","synonyms":[]}`;
+          try {
+            info = await callGeminiMultimodalJson([{ text: prompt }]);
+            if (Array.isArray(info)) info = info[0];
+            if (info && typeof info === 'object') homeworkWordCache.set(key, info);
+          } catch (e) { showToast('სიტყვის განმარტება ვერ ჩაიტვირთა. სცადე ხელახლა.'); return; }
+        }
+      }
+      if (!info || typeof info !== 'object') return;
+      const lines = [
+        `<div class="flex flex-wrap gap-2 mb-2"><span class="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold">${escapeHtml(info.partOfSpeech || 'სიტყვა')}</span>${info.article ? `<span class="px-2 py-1 rounded-lg bg-indigo-100 text-indigo-800 text-xs font-bold">${escapeHtml(info.article)}</span>` : ''}</div>`,
+        `<div class="font-serif text-lg font-bold text-slate-900">${escapeHtml(info.baseForm || word)}</div>`,
+        `<div class="text-base font-semibold text-indigo-900 mt-1">${escapeHtml(info.georgianMeaning || 'თარგმანი მიუწვდომელია')}</div>`,
+        Array.isArray(info.synonyms) && info.synonyms.length ? `<div class="text-sm text-slate-600 mt-2"><strong>სინონიმები:</strong> ${escapeHtml(info.synonyms.join(', '))}</div>` : ''
+      ].join('');
+      let panel = document.getElementById('hwWordInfoPopover');
+      if (!panel) {
+        panel = document.createElement('div'); panel.id = 'hwWordInfoPopover';
+        panel.className = 'fixed z-[80] max-w-[min(360px,calc(100vw-24px))] p-4 rounded-2xl bg-white border border-emerald-200 shadow-xl text-sm';
+        panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'გერმანული სიტყვის განმარტება');
+        document.body.appendChild(panel);
+      }
+      panel.innerHTML = `${lines}<button type="button" class="mt-3 px-3 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-xs font-semibold" onclick="document.getElementById('hwWordInfoPopover')?.remove()">დახურვა</button>`;
+      const rect = button.getBoundingClientRect();
+      const left = Math.max(12, Math.min(window.innerWidth - panel.offsetWidth - 12, rect.left));
+      const top = rect.bottom + panel.offsetHeight + 16 < window.innerHeight ? rect.bottom + 8 : Math.max(12, rect.top - panel.offsetHeight - 8);
+      panel.style.left = `${left}px`; panel.style.top = `${top}px`;
+    }
+
+    document.addEventListener('click', event => {
+      const wordButton = event.target.closest('.hw-final-word');
+      if (wordButton) { event.preventDefault(); openHomeworkWord(wordButton); return; }
+      if (!event.target.closest('#hwWordInfoPopover')) document.getElementById('hwWordInfoPopover')?.remove();
+    });
 
     function addHwWordToDictionary(idx) {
       const mw = state.lastHwResult?.result?.missingWords?.[idx];

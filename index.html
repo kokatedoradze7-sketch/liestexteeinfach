@@ -299,9 +299,9 @@
           <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-green-200 border border-green-500"></span> ნასწავლი</span>
         </div>
         <div class="flex items-center gap-3">
-          <span id="visitorStatsFooter" class="inline-flex items-center gap-1.5 text-slate-500 font-medium" title="უნიკალური მომხმარებლები">
+          <span id="visitorStatsFooter" class="inline-flex items-center gap-1.5 text-slate-500 font-medium" title="ამ ბრაუზერში დაფიქსირებული მოწყობილობები">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-            <span>მომხმარებელი: <strong id="uniqueUsersCountLabel">1</strong></span>
+            <span>მოწყობილობა: <strong id="uniqueUsersCountLabel">1</strong></span>
           </span>
           <span>•</span>
           <span id="wordCountLabel">0 სიტყვა</span>
@@ -1520,6 +1520,12 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
       renderReader();
     }
 
+    // Only known CSS highlight classes may be created from imported/cloud data.
+    // This prevents untrusted color values from becoming class names.
+    function normalizeHighlightColor(value) {
+      return ['yellow', 'orange', 'green'].includes(value) ? value : 'none';
+    }
+
     function renderReader() {
       renderTextSwitcher();
       const active = getActiveText();
@@ -1551,14 +1557,16 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
             const savedEntry = state.savedWords[occId];
             let hlClass = '';
 
-            if (savedEntry && savedEntry.color && savedEntry.color !== 'none') {
-              hlClass = `hl-${savedEntry.color}`;
+            const savedColor = normalizeHighlightColor(savedEntry?.color);
+            if (savedColor !== 'none') {
+              hlClass = `hl-${savedColor}`;
             } else {
               const coveringPhrase = phraseMarks.find(
                 pm => tok.wordIdx >= pm.startTokenIdx && tok.wordIdx <= pm.endTokenIdx
               );
               if (coveringPhrase) {
-                hlClass = `phrase-hl-${coveringPhrase.color}`;
+                const phraseColor = normalizeHighlightColor(coveringPhrase.color);
+                if (phraseColor !== 'none') hlClass = `phrase-hl-${phraseColor}`;
               }
             }
 
@@ -4755,6 +4763,42 @@ Return ONLY valid JSON: {"promptText": "...", "answerText": "..."}`
       await runHomeworkGrading(promptText, answerText);
     }
 
+    function normalizeHomeworkResult(raw) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        throw new Error('Invalid homework result');
+      }
+      const asText = (value, max = 5000) => typeof value === 'string' ? value.slice(0, max) : '';
+      const segments = Array.isArray(raw.segments) ? raw.segments.slice(0, 500).flatMap(seg => {
+        if (!seg || typeof seg !== 'object') return [];
+        if (seg.type === 'ok' && typeof seg.text === 'string') return [{ type: 'ok', text: asText(seg.text, 2000) }];
+        if (seg.type === 'fix' && typeof seg.wrong === 'string' && typeof seg.correct === 'string') {
+          return [{ type: 'fix', wrong: asText(seg.wrong, 500), correct: asText(seg.correct, 500) }];
+        }
+        if (seg.type === 'gap' && typeof seg.correct === 'string') return [{ type: 'gap', correct: asText(seg.correct, 500) }];
+        return [];
+      }) : [];
+      const mistakes = Array.isArray(raw.mistakes) ? raw.mistakes.slice(0, 100).flatMap(m => {
+        if (!m || typeof m !== 'object' || typeof m.wrong !== 'string' || typeof m.correct !== 'string') return [];
+        return [{ wrong: asText(m.wrong, 500), correct: asText(m.correct, 500), explanation: asText(m.explanation, 1500) }];
+      }) : [];
+      const missingWords = Array.isArray(raw.missingWords) ? raw.missingWords.slice(0, 100).flatMap(w => {
+        if (!w || typeof w !== 'object') return [];
+        const word = asText(w.word, 140);
+        const baseForm = asText(w.baseForm, 180);
+        const georgianMeaning = asText(w.georgianMeaning, 300);
+        if (!word && !baseForm) return [];
+        return [{ word, baseForm: baseForm || word, article: asText(w.article, 16), georgianMeaning, note: asText(w.note, 600) }];
+      }) : [];
+      return {
+        score: asText(raw.score, 30),
+        summary: asText(raw.summary, 2000),
+        correctedText: asText(raw.correctedText, 20000),
+        segments,
+        mistakes,
+        missingWords
+      };
+    }
+
     async function runHomeworkGrading(promptText, answerText) {
       const level = document.getElementById('hwLevelSelect')?.value || 'B1';
       const includeScore = !!document.getElementById('hwIncludeScoreToggle')?.checked;
@@ -4784,7 +4828,8 @@ Return ONLY valid JSON:
   "mistakes": [{"wrong":"...","correct":"...","explanation":"Georgian explanation"}],
   "missingWords": [{"word":"...","baseForm":"der/die/das ... or infinitive","article":"der/die/das or empty","georgianMeaning":"...","note":"short Georgian note"}]
 }`;
-        const result = await callGeminiMultimodalJson([{ text: prompt }]);
+        const rawResult = await callGeminiMultimodalJson([{ text: prompt }]);
+        const result = normalizeHomeworkResult(rawResult);
         const record = {
           id: 'hw_' + Date.now().toString(36),
           createdAt: Date.now(),
@@ -4810,9 +4855,15 @@ Return ONLY valid JSON:
     function renderHwResult(record) {
       const card = document.getElementById('hwResultCard');
       if (!card || !record?.result) return;
-      const r = record.result;
+      let r;
+      try { r = normalizeHomeworkResult(record.result); }
+      catch (_) {
+        card.classList.add('hidden');
+        showToast('შენახული დავალების შედეგი დაზიანებულია ან არასწორი ფორმატისაა');
+        return;
+      }
 
-      document.getElementById('hwResultSummary').textContent = r.summary || '';
+      document.getElementById('hwResultSummary').textContent = r.summary;
       const scoreBadge = document.getElementById('hwScoreBadge');
       if (record.includeScore && r.score) {
         scoreBadge.textContent = r.score;

@@ -485,7 +485,7 @@
           <!-- Sentence-by-sentence correction -->
           <div class="space-y-1.5">
             <div class="text-xs font-bold uppercase tracking-wider text-slate-400">გასწორებული ტექსტი — წინადადებების მიხედვით</div>
-            <div id="hwInlineDiff" class="space-y-2.5 p-4 sm:p-5 rounded-2xl bg-[#FAF9F6] border border-stone-200/80 font-serif text-base sm:text-lg leading-relaxed text-slate-900"></div>
+            <div id="hwInlineDiff" class="space-y-2.5 p-4 sm:p-5 rounded-2xl bg-[#FAF9F6] border border-stone-200/80 font-serif font-normal text-base sm:text-lg leading-relaxed text-slate-900"></div>
           </div>
 
           <!-- Grammar / usage explanations -->
@@ -518,15 +518,6 @@
             <div id="hwCleanCorrected" class="space-y-2.5 p-4 sm:p-5 font-serif text-sm sm:text-base leading-relaxed text-emerald-950"></div>
             <p class="px-4 pb-3 text-xs text-emerald-800">თითოეულ სიტყვაზე დაჭერით მიიღებ ქართულ განმარტებასა და გრამატიკულ ინფორმაციას.</p>
           </details>
-
-          <!-- Missing Words Section (___) with Optional Add to Dictionary -->
-          <div id="hwMissingSection" class="hidden space-y-2.5 pt-2 border-t border-stone-100">
-            <div>
-              <h3 class="text-sm sm:text-base font-bold text-indigo-950">გამოტოვებული / ახალი სიტყვები</h3>
-              <p class="text-xs text-slate-500">სურვილისამებრ დაამატე შენს ლექსიკონში (Flashcards-სა და Anki-ში).</p>
-            </div>
-            <div id="hwMissingList" class="space-y-2.5"></div>
-          </div>
         </div>
 
         <!-- History Panel -->
@@ -1190,7 +1181,6 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
       if (el) el.textContent = state.analytics.uniqueUsers || 1;
     }
 
-    // Keep guest and each authenticated account in separate browser storage namespaces.
     let localScope = null;
     const SESSION_UID_KEY = 'lte_session_uid_v1';
 
@@ -2240,14 +2230,12 @@ Wir wünschen Ihnen viel Freude beim Lesen und viel Erfolg beim Deutschlernen!`
 
       const existingSentKa = getBestSavedSentenceTranslation(cleanSent);
 
-      // 1. Check local browser cache first (0 API calls)
       const localCached = lookupLocalCache(word, cleanSent);
       if (localCached) {
         if (existingSentKa) localCached.sentenceTranslation = existingSentKa;
         return localCached;
       }
 
-      // 2. Check Shared Community Cache in Firestore (0 API calls if any user translated it before!)
       if (!skipShared && typeof window.lookupSharedLexicon === 'function') {
         try {
           const sharedHit = await window.lookupSharedLexicon(word, cleanSent, isPhrase);
@@ -2356,7 +2344,6 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       putCache(cacheKey, result);
       if (finalSentenceKa) {
         putCache(`__sent__::${cleanSent}`, finalSentenceKa);
-        // Keep all saved words/phrases in this exact sentence aligned with the updated sentence translation
         let updatedSavedInSentence = false;
         Object.values(state.savedWords).forEach(w => {
           if (w && cleanSentenceKey(w.sentence) === cleanSent && w.sentenceTranslation !== finalSentenceKa) {
@@ -3959,7 +3946,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
     }
 
     // =========================================================================
-    // CLOUD SYNC v2 — თითო სიტყვა / ტექსტი = ცალკე Firestore დოკუმენტი
+    // CLOUD SYNC v2
     // =========================================================================
     const CLOUD_SCHEMA_VERSION = 2;
     const CLOUD_BATCH_SIZE = 400;
@@ -4149,7 +4136,7 @@ Return ONLY valid JSON (all explanations in natural Georgian):
     async function pushToCloud(uid, { force = false, migrate = false } = {}) {
       const userAtStart = cloud.user;
       if (!userAtStart || userAtStart.uid !== uid) return 0;
-      const { doc, setDoc, writeBatch, serverTimestamp, deleteField } = cloud.fs;
+      const { doc, setDoc, writeBatch, serverTimestamp } = cloud.fs;
       const startedAt = Date.now();
       const since = force ? -1 : cloudReadNum(CLOUD_LAST_PUSH_KEY);
       const tombFloor = startedAt - CLOUD_TOMBSTONE_MAX_AGE_MS;
@@ -4778,9 +4765,9 @@ Student's answer: "${answerText}"
 Important rules:
 1. Distinguish REAL MISTAKES from BLANK GAPS ("___" or obvious missing word slots). Blanks mean the student did not know the word — put them into "missingWords" so we teach them gently, not as harsh mistakes.
 2. Provide inline markup segments in "segments" where each item is:
-   - {"type":"ok","text":"..."} for unchanged text
-   - {"type":"fix","wrong":"...","correct":"..."} for a corrected mistake
-   - {"type":"gap","correct":"..."} for a filled blank ("___")
+  - {"type":"ok","text":"..."} for unchanged text
+  - {"type":"fix","wrong":"...","correct":"..."} for a corrected mistake
+  - {"type":"gap","correct":"..."} for a filled blank ("___")
 3. In "mistakes", explain ONLY grammar, word order, case, verb government, and word-choice mistakes. Group explanations by sentence. Do NOT put spelling/typing errors here.
 4. Put ALL spelling/orthographic errors from the entire answer into ONE separate array "spellingMistakes". Each item must contain only "wrong" and "correct". Do not repeat the same misspelling multiple times; list each distinct correction once.
 5. List missing/unknown words in "missingWords" with German baseForm (including article der/die/das for nouns), Georgian meaning, and short usage note in Georgian.
@@ -4822,7 +4809,6 @@ Return ONLY valid JSON:
     }
 
     function splitHomeworkSentences(text) {
-      // Protect list markers such as '1. ' and '10. ' before splitting sentences.
       const protectedText = String(text || '').replace(/(^|\s)(\d{1,2})\.(?=\s)/g, '$1$2\u0000');
       return (protectedText.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [])
         .map(x => x.replace(/\u0000/g, '.').trim())
@@ -4833,22 +4819,33 @@ Return ONLY valid JSON:
       const items = [];
       let currentHtml = '';
       let plain = '';
+      let hasContentInRow = false;
+
+      const finishRow = () => {
+        if (hasContentInRow && currentHtml.trim()) {
+          items.push(currentHtml.trim());
+        }
+        currentHtml = '';
+        plain = '';
+        hasContentInRow = false;
+      };
+
       const pushChar = (ch, type) => {
         const safe = escapeHtml(ch);
-        if (type === 'fix') currentHtml += `<span class="line-through text-rose-600 bg-rose-50 px-0.5 rounded">${safe}</span>`;
-        else if (type === 'correct') currentHtml += `<span class="text-emerald-700 font-semibold bg-emerald-50 px-0.5 rounded">${safe}</span>`;
+        if (type === 'fix') currentHtml += `<span class="line-through text-rose-600 bg-rose-50 px-0.5 rounded font-normal">${safe}</span>`;
+        else if (type === 'correct') currentHtml += `<span class="text-emerald-700 font-bold bg-emerald-50 px-0.5 rounded">${safe}</span>`;
         else if (type === 'gap') currentHtml += `<span class="text-indigo-700 font-semibold bg-indigo-50 px-0.5 rounded">${safe}</span>`;
         else currentHtml += safe;
+
         plain += ch;
-        // A period after a digit is a list marker (e.g. '1. '), not a sentence end.
-        // Keep it inside the current sentence so numbering is not split into its own row.
+        if (!/\s/.test(ch)) hasContentInRow = true;
+
         const isNumberingDot = ch === '.' && /(?:^|\s)\d{1,2}$/.test(plain);
-        if (/[.!?]/.test(ch) && !isNumberingDot) {
-          items.push(currentHtml.trim());
-          currentHtml = '';
-          plain = '';
+        if (/[.!?]/.test(ch) && !isNumberingDot && hasContentInRow) {
+          finishRow();
         }
       };
+
       (Array.isArray(segments) ? segments : []).forEach(seg => {
         if (seg.type === 'fix') {
           for (const ch of String(seg.wrong || '')) pushChar(ch, 'fix');
@@ -4860,7 +4857,8 @@ Return ONLY valid JSON:
           for (const ch of String(value)) pushChar(ch, style);
         }
       });
-      if (currentHtml.trim()) items.push(currentHtml.trim());
+
+      finishRow();
       if (!items.length) return splitHomeworkSentences(fallbackText).map(x => escapeHtml(x));
       return items;
     }
@@ -4870,7 +4868,6 @@ Return ONLY valid JSON:
       (Array.isArray(finalWords) ? finalWords : []).forEach(item => {
         if (item && item.surface) lookup.set(normalizeGerman(item.surface), item);
       });
-      const tokens = String(text || '').match(/\p{L}[\p{L}\p{M}'’\-]*/gu) || [];
       let cursor = 0;
       let html = '';
       const re = /\p{L}[\p{L}\p{M}'’\-]*/gu;

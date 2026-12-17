@@ -485,7 +485,7 @@
           <!-- Sentence-by-sentence correction -->
           <div class="space-y-1.5">
             <div class="text-xs font-bold uppercase tracking-wider text-slate-400">გასწორებული ტექსტი — წინადადებების მიხედვით</div>
-            <ol id="hwInlineDiff" class="list-decimal list-inside space-y-3 p-4 sm:p-5 rounded-2xl bg-[#FAF9F6] border border-stone-200/80 font-serif text-base sm:text-lg leading-relaxed text-slate-900"></ol>
+            <div id="hwInlineDiff" class="space-y-2.5 p-4 sm:p-5 rounded-2xl bg-[#FAF9F6] border border-stone-200/80 font-serif text-base sm:text-lg leading-relaxed text-slate-900"></div>
           </div>
 
           <!-- Grammar / usage explanations -->
@@ -515,7 +515,7 @@
               <span>საბოლოო მთლიანი გამართული ტექსტი</span>
               <span class="text-emerald-700 transition-transform group-open:rotate-180">⌄</span>
             </summary>
-            <ol id="hwCleanCorrected" class="list-decimal list-inside space-y-2 p-4 sm:p-5 font-serif text-sm sm:text-base leading-relaxed text-emerald-950"></ol>
+            <div id="hwCleanCorrected" class="space-y-2.5 p-4 sm:p-5 font-serif text-sm sm:text-base leading-relaxed text-emerald-950"></div>
             <p class="px-4 pb-3 text-xs text-emerald-800">თითოეულ სიტყვაზე დაჭერით მიიღებ ქართულ განმარტებასა და გრამატიკულ ინფორმაციას.</p>
           </details>
 
@@ -4822,7 +4822,11 @@ Return ONLY valid JSON:
     }
 
     function splitHomeworkSentences(text) {
-      return String(text || '').replace(/\s+/g, ' ').trim().match(/[^.!?]+[.!?]+|[^.!?]+$/g)?.map(x => x.trim()).filter(Boolean) || [];
+      // Protect list markers such as '1. ' and '10. ' before splitting sentences.
+      const protectedText = String(text || '').replace(/(^|\s)(\d{1,2})\.(?=\s)/g, '$1$2\u0000');
+      return (protectedText.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [])
+        .map(x => x.replace(/\u0000/g, '.').trim())
+        .filter(Boolean);
     }
 
     function renderHomeworkDiffList(segments, fallbackText) {
@@ -4836,7 +4840,10 @@ Return ONLY valid JSON:
         else if (type === 'gap') currentHtml += `<span class="text-indigo-700 font-semibold bg-indigo-50 px-0.5 rounded">${safe}</span>`;
         else currentHtml += safe;
         plain += ch;
-        if (/[.!?]/.test(ch)) {
+        // A period after a digit is a list marker (e.g. '1. '), not a sentence end.
+        // Keep it inside the current sentence so numbering is not split into its own row.
+        const isNumberingDot = ch === '.' && /(?:^|\s)\d{1,2}$/.test(plain);
+        if (/[.!?]/.test(ch) && !isNumberingDot) {
           items.push(currentHtml.trim());
           currentHtml = '';
           plain = '';
@@ -4891,7 +4898,7 @@ Return ONLY valid JSON:
 
       const diffEl = document.getElementById('hwInlineDiff');
       const diffItems = renderHomeworkDiffList(r.segments, r.correctedText || record.answerText);
-      diffEl.innerHTML = diffItems.map(item => `<li class="pl-1">${item}</li>`).join('');
+      diffEl.innerHTML = diffItems.map(item => `<div class="border-b border-stone-200/70 last:border-0 pb-2.5 last:pb-0">${item}</div>`).join('');
 
       const mSec = document.getElementById('hwMistakesSection');
       const mList = document.getElementById('hwMistakesList');
@@ -4927,7 +4934,7 @@ Return ONLY valid JSON:
 
       const clean = document.getElementById('hwCleanCorrected');
       const sentences = splitHomeworkSentences(r.correctedText || record.answerText || '');
-      clean.innerHTML = sentences.map(sentence => `<li class="pl-1">${renderFinalWordButtons(sentence, r.finalWords)}</li>`).join('');
+      clean.innerHTML = sentences.map(sentence => `<div class="border-b border-emerald-200/70 last:border-0 pb-2 last:pb-0">${renderFinalWordButtons(sentence, r.finalWords)}</div>`).join('');
       document.getElementById('hwFinalVersionDetails').open = false;
       card.classList.remove('hidden');
       card.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -4936,7 +4943,7 @@ Return ONLY valid JSON:
     const homeworkWordCache = new Map();
     async function openHomeworkWord(button) {
       const word = button.dataset.word || button.textContent.trim();
-      const card = button.closest('li');
+      const card = button.closest('#hwCleanCorrected > div');
       const context = card ? card.textContent.trim() : word;
       let info = null;
       try { info = button.dataset.info ? JSON.parse(button.dataset.info) : null; } catch (_) {}

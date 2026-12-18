@@ -4940,16 +4940,24 @@ Return ONLY valid JSON:
         const itemExplanations = findExplanationsForSentence(item, mistakes);
         itemExplanations.forEach(exp => matchedExplanations.add(exp));
 
+        const hasRedCorrection = /text-rose-600|line-through/.test(item);
+        const hasMissingGap = /text-indigo-700/.test(item);
+        const isCorrectSentence = itemExplanations.length === 0 && !hasRedCorrection && !hasMissingGap;
+
+        const correctBadgeHtml = isCorrectSentence
+          ? `<span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 text-xs font-bold shrink-0" title="წინადადება სწორად არის დაწერილი" aria-label="სწორი წინადადება">✓</span>`
+          : '';
+
         const explanationHtml = itemExplanations.length
-          ? `<details class="mt-2 rounded-xl border border-stone-200/90 bg-white px-3.5 py-2 text-xs sm:text-sm font-sans">
-              <summary class="cursor-pointer font-semibold text-indigo-700 hover:text-indigo-900 select-none">ახსნა (${itemExplanations.length})</summary>
-              <div class="mt-2 space-y-2 border-t border-stone-100 pt-2 text-slate-600 leading-relaxed">
+          ? `<details class="mt-2 rounded-xl border border-stone-200/80 bg-[#FAF9F6] px-3.5 py-2 text-xs sm:text-sm font-sans">
+              <summary class="cursor-pointer font-medium text-slate-600 hover:text-slate-900 select-none">ახსნა (${itemExplanations.length})</summary>
+              <div class="mt-2 space-y-2 border-t border-stone-200/70 pt-2 text-slate-600 leading-relaxed">
                 ${itemExplanations.map(exp => `<p>${escapeHtml(exp.explanation || '')}</p>`).join('')}
               </div>
             </details>`
           : '';
 
-        return `<div class="border-b border-stone-200/70 last:border-0 pb-2.5 last:pb-0"><div>${item}</div>${explanationHtml}</div>`;
+        return `<div class="border-b border-stone-200/70 last:border-0 pb-2.5 last:pb-0"><div class="flex items-start justify-between gap-2.5"><div class="min-w-0 flex-1">${item}</div>${correctBadgeHtml}</div>${explanationHtml}</div>`;
       }).join('');
 
       const leftoverExplanations = mistakes.filter(m => m && m.explanation && !matchedExplanations.has(m));

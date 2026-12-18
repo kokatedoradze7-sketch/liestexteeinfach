@@ -4860,7 +4860,19 @@ Return ONLY valid JSON:
 
       finishRow();
       if (!items.length) return splitHomeworkSentences(fallbackText).map(x => escapeHtml(x));
-      return items;
+
+      // Merge standalone list markers like "1." / "10." into the sentence that follows them
+      const merged = [];
+      for (let i = 0; i < items.length; i++) {
+        const strippedText = items[i].replace(/<[^>]+>/g, '').trim();
+        if (/^\d{1,2}\.$/.test(strippedText) && i + 1 < items.length) {
+          merged.push(`${items[i]} ${items[i + 1]}`);
+          i++;
+        } else {
+          merged.push(items[i]);
+        }
+      }
+      return merged;
     }
 
     function renderFinalWordButtons(text, finalWords) {

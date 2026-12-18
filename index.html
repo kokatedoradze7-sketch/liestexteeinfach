@@ -4842,12 +4842,10 @@ Return ONLY valid JSON:
         if (!match) return false;
         const nextNum = Number(match[1]);
         if (activeItemNumber !== null && nextNum !== activeItemNumber) {
-          // Separate the trailing "N. " marker that just started a new numbered item
           const markerStartInTail = plainTail.lastIndexOf(match[0]);
           const prefixTail = plainTail.slice(0, markerStartInTail);
           const markerTail = plainTail.slice(markerStartInTail);
 
-          // Split currentHtml cleanly around the new item marker if possible
           const plainSoFar = stripHtmlTags(currentHtml);
           if (plainSoFar.endsWith(markerTail.trim()) && plainSoFar.length > markerTail.trim().length) {
             const markerText = markerTail.trim();
@@ -4883,9 +4881,6 @@ Return ONLY valid JSON:
           if (seg.wrong && seg.correct) appendChunk(' ');
           if (seg.correct) {
             appendChunk(seg.correct, 'text-emerald-700 font-bold bg-emerald-50/80 rounded');
-            if (activeItemNumber === null && /[.!?]["»”')\]]*\s*$/.test(String(seg.correct)) && !/^\s*\d{1,2}\.\s*$/.test(plainTail)) {
-              flushItem();
-            }
           }
         } else if (seg.type === 'gap') {
           if (seg.correct) appendChunk(seg.correct, 'text-indigo-700 font-semibold bg-indigo-50/80 rounded');

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LearnDeutschEinfach.ge — ისწავლე გერმანული მარტივად</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 100'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%233b628c'/%3E%3Cstop offset='100%25' stop-color='%23162f4d'/%3E%3C/linearGradient%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23dfc086'/%3E%3Cstop offset='100%25' stop-color='%239d7942'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='120' height='100' rx='22' fill='%23ffffff'/%3E%3Cpath d='M12 16v58c13 0 25 4 35 12V28C37 19 25 14 12 14v2z' fill='none' stroke='url(%23b)' stroke-width='6.5' stroke-linejoin='round'/%3E%3Cpath d='M47 28c7-10 17-14 27-14v18' fill='none' stroke='url(%23b)' stroke-width='6.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M47 86c6-3 12-5 17-5' fill='none' stroke='url(%23b)' stroke-width='6' stroke-linecap='round'/%3E%3Cpath d='M61 36c6 1 11 4 15 8' fill='none' stroke='url(%23g)' stroke-width='6' stroke-linecap='round'/%3E%3Cpath d='M47 86c14-12 22-30 33-42 9-9 19-13 28-13v52c-11 0-21 4-28 12-6-6-13-10-21-11' fill='none' stroke='url(%23g)' stroke-width='6.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 100'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%233b628c'/%3E%3Cstop offset='100%25' stop-color='%23162f4d'/%3E%3C/linearGradient%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23dfc086'/%3E%3Cstop offset='100%25' stop-color='%239d7942'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='120' height='100' rx='22' fill='%23ffffff'/%3E%3Cpath d='M12 16v58c13 0 25 4 35 12V28C37 19 25 14 12 14v2z' fill='none' stroke='url(%23b)' stroke-width='6.5' stroke-linejoin='round'/%3E%3Cpath d='M47 28c7-10 17-14 27-14v18' fill='none' stroke='url(%23b)' stroke-width='6.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M47 86c6-3 12-5 17-5' fill='none' stroke='url(%23b)' სstroke-width='6' stroke-linecap='round'/%3E%3Cpath d='M61 36c6 1 11 4 15 8' fill='none' stroke='url(%23g)' stroke-width='6' stroke-linecap='round'/%3E%3Cpath d='M47 86c14-12 22-30 33-42 9-9 19-13 28-13v52c-11 0-21 4-28 12-6-6-13-10-21-11' fill='none' stroke='url(%23g)' stroke-width='6.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -4817,6 +4817,7 @@ Return ONLY valid JSON:
       const items = [];
       let currentHtml = '';
       let plainTail = '';
+      let activeItemNumber = null;
 
       const appendChunk = (rawText, className = '') => {
         const str = String(rawText || '');
@@ -4826,13 +4827,53 @@ Return ONLY valid JSON:
         plainTail += str;
       };
 
-      const flushSentence = () => {
+      const flushItem = () => {
         const trimmed = currentHtml.trim();
         if (trimmed) {
           items.push(trimmed);
         }
         currentHtml = '';
         plainTail = '';
+        activeItemNumber = null;
+      };
+
+      const checkNextNumberedItem = () => {
+        const match = plainTail.match(/(?:^|\s)(\d{1,2})\.\s*$/);
+        if (!match) return false;
+        const nextNum = Number(match[1]);
+        if (activeItemNumber !== null && nextNum !== activeItemNumber) {
+          // Separate the trailing "N. " marker that just started a new numbered item
+          const markerStartInTail = plainTail.lastIndexOf(match[0]);
+          const prefixTail = plainTail.slice(0, markerStartInTail);
+          const markerTail = plainTail.slice(markerStartInTail);
+
+          // Split currentHtml cleanly around the new item marker if possible
+          const plainSoFar = stripHtmlTags(currentHtml);
+          if (plainSoFar.endsWith(markerTail.trim()) && plainSoFar.length > markerTail.trim().length) {
+            const markerText = markerTail.trim();
+            const lastIdx = currentHtml.lastIndexOf(markerText);
+            if (lastIdx > 0) {
+              const beforeMarker = currentHtml.slice(0, lastIdx).trim();
+              const fromMarker = currentHtml.slice(lastIdx).trim();
+              if (beforeMarker) items.push(beforeMarker);
+              currentHtml = fromMarker;
+              plainTail = markerTail;
+              activeItemNumber = nextNum;
+              return true;
+            }
+          }
+          if (prefixTail.trim()) {
+            flushItem();
+            currentHtml = escapeHtml(markerTail.trimStart());
+            plainTail = markerTail.trimStart();
+            activeItemNumber = nextNum;
+            return true;
+          }
+        }
+        if (activeItemNumber === null) {
+          activeItemNumber = nextNum;
+        }
+        return false;
       };
 
       (Array.isArray(segments) ? segments : []).forEach(seg => {
@@ -4842,10 +4883,8 @@ Return ONLY valid JSON:
           if (seg.wrong && seg.correct) appendChunk(' ');
           if (seg.correct) {
             appendChunk(seg.correct, 'text-emerald-700 font-bold bg-emerald-50/80 rounded');
-            const endsSentence = /[.!?]["»”')\]]*\s*$/.test(String(seg.correct));
-            const isNumberOnly = /^\s*\d{1,2}\.\s*$/.test(plainTail);
-            if (endsSentence && !isNumberOnly) {
-              flushSentence();
+            if (activeItemNumber === null && /[.!?]["»”')\]]*\s*$/.test(String(seg.correct)) && !/^\s*\d{1,2}\.\s*$/.test(plainTail)) {
+              flushItem();
             }
           }
         } else if (seg.type === 'gap') {
@@ -4856,12 +4895,12 @@ Return ONLY valid JSON:
           while (i < text.length) {
             const ch = text[i];
             appendChunk(ch);
-            if (/[.!?]/.test(ch)) {
+            if (ch === '.') {
+              checkNextNumberedItem();
+            } else if (/[!?]/.test(ch) && activeItemNumber === null) {
               const nextCh = text[i + 1] || '';
-              const isNumberMarker = ch === '.' && /(?:^|\s)\d{1,2}$/.test(plainTail);
-              const isMidNumberOrAbbrev = ch === '.' && (/\d/.test(nextCh) || /\b(z\.B|d\.h|u\.a|usw|bzw|ca|Nr|Dr|Prof)\s*$/i.test(plainTail));
-              if (!isNumberMarker && !isMidNumberOrAbbrev && (!nextCh || /\s/.test(nextCh))) {
-                flushSentence();
+              if (!nextCh || /\s/.test(nextCh)) {
+                flushItem();
               }
             }
             i++;
@@ -4869,10 +4908,9 @@ Return ONLY valid JSON:
         }
       });
 
-      flushSentence();
+      flushItem();
       if (!items.length) return splitHomeworkSentences(fallbackText).map(x => escapeHtml(x));
 
-      // Merge standalone list markers like "1." / "10." into the sentence that follows them
       const merged = [];
       for (let i = 0; i < items.length; i++) {
         const plainItem = stripHtmlTags(items[i]);

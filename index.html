@@ -482,16 +482,10 @@
             <div id="hwScoreBadge" class="hidden px-4 py-2 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-900 font-bold text-base shrink-0"></div>
           </div>
 
-          <!-- Sentence-by-sentence correction -->
+          <!-- Sentence-by-sentence correction with collapsible explanations underneath -->
           <div class="space-y-1.5">
-            <div class="text-xs font-bold uppercase tracking-wider text-slate-400">გასწორებული ტექსტი — წინადადებების მიხედვით</div>
+            <div class="text-xs font-bold uppercase tracking-wider text-slate-400">გასწორებული ტექსტი და ახსნები</div>
             <div id="hwInlineDiff" class="space-y-2.5 p-4 sm:p-5 rounded-2xl bg-[#FAF9F6] border border-stone-200/80 font-serif font-normal text-base sm:text-lg leading-relaxed text-slate-900"></div>
-          </div>
-
-          <!-- Grammar / usage explanations -->
-          <div id="hwMistakesSection" class="hidden space-y-2.5">
-            <h3 class="text-sm sm:text-base font-bold text-slate-900">შეცდომების ახსნა</h3>
-            <div id="hwMistakesList" class="space-y-2.5"></div>
           </div>
 
           <!-- Consolidated spelling corrections -->
@@ -4815,57 +4809,74 @@ Return ONLY valid JSON:
         .filter(Boolean);
     }
 
+    function stripHtmlTags(html) {
+      return String(html || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+    }
+
     function renderHomeworkDiffList(segments, fallbackText) {
       const items = [];
       let currentHtml = '';
-      let plain = '';
-      let hasContentInRow = false;
+      let plainTail = '';
 
-      const finishRow = () => {
-        if (hasContentInRow && currentHtml.trim()) {
-          items.push(currentHtml.trim());
-        }
-        currentHtml = '';
-        plain = '';
-        hasContentInRow = false;
+      const appendChunk = (rawText, className = '') => {
+        const str = String(rawText || '');
+        if (!str) return;
+        const safe = escapeHtml(str);
+        currentHtml += className ? `<span class="${className}">${safe}</span>` : safe;
+        plainTail += str;
       };
 
-      const pushChar = (ch, type) => {
-        const safe = escapeHtml(ch);
-        if (type === 'fix') currentHtml += `<span class="line-through text-rose-600 bg-rose-50 px-0.5 rounded font-normal">${safe}</span>`;
-        else if (type === 'correct') currentHtml += `<span class="text-emerald-700 font-bold bg-emerald-50 px-0.5 rounded">${safe}</span>`;
-        else if (type === 'gap') currentHtml += `<span class="text-indigo-700 font-semibold bg-indigo-50 px-0.5 rounded">${safe}</span>`;
-        else currentHtml += safe;
-
-        plain += ch;
-        if (!/\s/.test(ch)) hasContentInRow = true;
-
-        const isNumberingDot = ch === '.' && /(?:^|\s)\d{1,2}$/.test(plain);
-        if (/[.!?]/.test(ch) && !isNumberingDot && hasContentInRow) {
-          finishRow();
+      const flushSentence = () => {
+        const trimmed = currentHtml.trim();
+        if (trimmed) {
+          items.push(trimmed);
         }
+        currentHtml = '';
+        plainTail = '';
       };
 
       (Array.isArray(segments) ? segments : []).forEach(seg => {
+        if (!seg || typeof seg !== 'object') return;
         if (seg.type === 'fix') {
-          for (const ch of String(seg.wrong || '')) pushChar(ch, 'fix');
-          if (seg.wrong && seg.correct) pushChar(' ', 'ok');
-          for (const ch of String(seg.correct || '')) pushChar(ch, 'correct');
+          if (seg.wrong) appendChunk(seg.wrong, 'line-through text-rose-600 bg-rose-50/80 rounded');
+          if (seg.wrong && seg.correct) appendChunk(' ');
+          if (seg.correct) {
+            appendChunk(seg.correct, 'text-emerald-700 font-bold bg-emerald-50/80 rounded');
+            const endsSentence = /[.!?]["»”')\]]*\s*$/.test(String(seg.correct));
+            const isNumberOnly = /^\s*\d{1,2}\.\s*$/.test(plainTail);
+            if (endsSentence && !isNumberOnly) {
+              flushSentence();
+            }
+          }
+        } else if (seg.type === 'gap') {
+          if (seg.correct) appendChunk(seg.correct, 'text-indigo-700 font-semibold bg-indigo-50/80 rounded');
         } else {
-          const style = seg.type === 'gap' ? 'gap' : 'ok';
-          const value = seg.type === 'gap' ? (seg.correct || '') : (seg.text || '');
-          for (const ch of String(value)) pushChar(ch, style);
+          const text = String(seg.text || '');
+          let i = 0;
+          while (i < text.length) {
+            const ch = text[i];
+            appendChunk(ch);
+            if (/[.!?]/.test(ch)) {
+              const nextCh = text[i + 1] || '';
+              const isNumberMarker = ch === '.' && /(?:^|\s)\d{1,2}$/.test(plainTail);
+              const isMidNumberOrAbbrev = ch === '.' && (/\d/.test(nextCh) || /\b(z\.B|d\.h|u\.a|usw|bzw|ca|Nr|Dr|Prof)\s*$/i.test(plainTail));
+              if (!isNumberMarker && !isMidNumberOrAbbrev && (!nextCh || /\s/.test(nextCh))) {
+                flushSentence();
+              }
+            }
+            i++;
+          }
         }
       });
 
-      finishRow();
+      flushSentence();
       if (!items.length) return splitHomeworkSentences(fallbackText).map(x => escapeHtml(x));
 
       // Merge standalone list markers like "1." / "10." into the sentence that follows them
       const merged = [];
       for (let i = 0; i < items.length; i++) {
-        const strippedText = items[i].replace(/<[^>]+>/g, '').trim();
-        if (/^\d{1,2}\.$/.test(strippedText) && i + 1 < items.length) {
+        const plainItem = stripHtmlTags(items[i]);
+        if (/^\d{1,2}\.$/.test(plainItem) && i + 1 < items.length) {
           merged.push(`${items[i]} ${items[i + 1]}`);
           i++;
         } else {
@@ -4873,6 +4884,21 @@ Return ONLY valid JSON:
         }
       }
       return merged;
+    }
+
+    function findExplanationsForSentence(sentenceHtml, mistakes) {
+      if (!Array.isArray(mistakes) || !mistakes.length) return [];
+      const plainSentence = stripHtmlTags(sentenceHtml).toLowerCase();
+      const numMatch = plainSentence.match(/^(\d{1,2})\.\s/);
+      const sentenceNum = numMatch ? Number(numMatch[1]) : null;
+
+      return mistakes.filter(m => {
+        if (!m || !m.explanation) return false;
+        if (sentenceNum && Number(m.sentence) === sentenceNum) return true;
+        const wrongNorm = String(m.wrong || '').trim().toLowerCase();
+        const corrNorm = String(m.correct || '').trim().toLowerCase();
+        return (wrongNorm && plainSentence.includes(wrongNorm)) || (corrNorm && plainSentence.includes(corrNorm));
+      });
     }
 
     function renderFinalWordButtons(text, finalWords) {
@@ -4905,20 +4931,38 @@ Return ONLY valid JSON:
       if (record.includeScore && r.score) { scoreBadge.textContent = r.score; scoreBadge.classList.remove('hidden'); }
       else scoreBadge.classList.add('hidden');
 
+      const mistakes = Array.isArray(r.mistakes) ? r.mistakes : [];
+      const matchedExplanations = new Set();
       const diffEl = document.getElementById('hwInlineDiff');
       const diffItems = renderHomeworkDiffList(r.segments, r.correctedText || record.answerText);
-      diffEl.innerHTML = diffItems.map(item => `<div class="border-b border-stone-200/70 last:border-0 pb-2.5 last:pb-0">${item}</div>`).join('');
 
-      const mSec = document.getElementById('hwMistakesSection');
-      const mList = document.getElementById('hwMistakesList');
-      if (Array.isArray(r.mistakes) && r.mistakes.length) {
-        mSec.classList.remove('hidden');
-        mList.innerHTML = r.mistakes.map(m => `
-          <div class="p-3.5 rounded-2xl border border-stone-200 bg-stone-50/70 space-y-1 text-xs sm:text-sm">
-            <div class="font-serif"><span class="line-through text-rose-600">${escapeHtml(m.wrong || '')}</span><span class="mx-1.5 text-slate-400">→</span><span class="font-bold text-emerald-700">${escapeHtml(m.correct || '')}</span></div>
-            <p class="text-slate-600 leading-relaxed">${escapeHtml(m.explanation || '')}</p>
-          </div>`).join('');
-      } else { mSec.classList.add('hidden'); mList.innerHTML = ''; }
+      diffEl.innerHTML = diffItems.map(item => {
+        const itemExplanations = findExplanationsForSentence(item, mistakes);
+        itemExplanations.forEach(exp => matchedExplanations.add(exp));
+
+        const explanationHtml = itemExplanations.length
+          ? `<details class="mt-2 rounded-xl border border-stone-200/90 bg-white px-3.5 py-2 text-xs sm:text-sm font-sans">
+              <summary class="cursor-pointer font-semibold text-indigo-700 hover:text-indigo-900 select-none">ახსნა (${itemExplanations.length})</summary>
+              <div class="mt-2 space-y-2 border-t border-stone-100 pt-2 text-slate-600 leading-relaxed">
+                ${itemExplanations.map(exp => `<p>${escapeHtml(exp.explanation || '')}</p>`).join('')}
+              </div>
+            </details>`
+          : '';
+
+        return `<div class="border-b border-stone-200/70 last:border-0 pb-2.5 last:pb-0"><div>${item}</div>${explanationHtml}</div>`;
+      }).join('');
+
+      const leftoverExplanations = mistakes.filter(m => m && m.explanation && !matchedExplanations.has(m));
+      if (leftoverExplanations.length) {
+        diffEl.insertAdjacentHTML('beforeend', `
+          <details class="pt-2 border-t border-stone-200/70 rounded-xl bg-white px-3.5 py-2 text-xs sm:text-sm font-sans">
+            <summary class="cursor-pointer font-semibold text-indigo-700 hover:text-indigo-900 select-none">დამატებითი ახსნები (${leftoverExplanations.length})</summary>
+            <div class="mt-2 space-y-2 border-t border-stone-100 pt-2 text-slate-600 leading-relaxed">
+              ${leftoverExplanations.map(exp => `<p>${escapeHtml(exp.explanation || '')}</p>`).join('')}
+            </div>
+          </details>
+        `);
+      }
 
       const spelling = Array.isArray(r.spellingMistakes) ? r.spellingMistakes : [];
       const spellingSection = document.getElementById('hwSpellingSection');

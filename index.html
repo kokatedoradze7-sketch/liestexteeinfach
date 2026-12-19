@@ -3011,13 +3011,58 @@ Return ONLY valid JSON (all explanations in natural Georgian):
 
       try {
         let newKa = '';
-        if (getConfiguredGeminiKeys().length > 0) {
-          const prompt = `Translate this German sentence into natural, accurate Georgian. Do NOT add explanations, notes, or alternatives in parentheses.
-German sentence: "${cleanSent}"
+        const geminiKeys = getConfiguredGeminiKeys();
+        if (geminiKeys.length > 0) {
+          // Extract minimal paragraph context so pronouns & separable verbs resolve accurately
+          let contextText = cleanSent;
+          const activeTok = document.querySelector(`.word-token[data-occ-id="${CSS.escape(state.activeSelection.occId)}"]`);
+          const paraEl = activeTok ? activeTok.closest('.reading-paragraph') : null;
+          if (paraEl && paraEl.textContent) {
+            contextText = cleanSentenceKey(paraEl.textContent).slice(0, 900);
+          }
+
+          const prompt = `Translate the TARGET German sentence into natural, accurate Georgian.
+Rules:
+- Pay close attention to separable verbs (e.g. "hole ... ab" = "abholen" = მოყვანა/გამოყვანა, NOT "დაბრუნება").
+- Pay close attention to pronouns/objects (e.g. "ihn", "sie", "es") so the Georgian verb reflects WHO the action is done to.
+- Do NOT add explanations, notes, or alternatives in parentheses.
+
+Paragraph context (for understanding only): "${contextText}"
+TARGET sentence to translate: "${cleanSent}"
+
 Return ONLY valid JSON: {"georgianTranslation": "..."}`;
-          const parsed = await callGeminiWithFallbackModels(prompt);
-          if (parsed && typeof parsed.georgianTranslation === 'string' && parsed.georgianTranslation.trim()) {
-            newKa = parsed.georgianTranslation.trim();
+
+          const strongModels = ['gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+          for (let kOffset = 0; kOffset < geminiKeys.length && !newKa; kOffset++) {
+            const apiKey = geminiKeys[(activeKeyRoundRobin + kOffset) % geminiKeys.length];
+            for (const model of strongModels) {
+              try {
+                const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+                  body: JSON.stringify({
+                    contents: [{ parts: [{ text: prompt }] }],
+                    generationConfig: {
+                      temperature: 0.1,
+                      responseMimeType: 'application/json'
+                    }
+                  })
+                });
+                if (res.ok) {
+                  activeKeyRoundRobin = (activeKeyRoundRobin + kOffset + 1) % Math.max(1, geminiKeys.length);
+                  const data = await res.json();
+                  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+                  const parsed = JSON.parse(rawText);
+                  recordAiUsage('gemini', false);
+                  if (parsed && typeof parsed.georgianTranslation === 'string' && parsed.georgianTranslation.trim()) {
+                    newKa = parsed.georgianTranslation.trim();
+                    break;
+                  }
+                } else {
+                  recordAiUsage('gemini', res.status === 429, `HTTP ${res.status}`);
+                }
+              } catch (_) {}
+            }
           }
         }
         if (!newKa) {

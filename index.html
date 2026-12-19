@@ -3186,6 +3186,29 @@ Return ONLY valid JSON: {"georgianTranslation": "..."}`;
       }
 
       delete state.deletedWordIds[sel.occId];
+
+      // Ensure reflexive pronoun ("sich") and governed preposition from rektion are carried over
+      const rektionStr = String(an.rektion || '');
+      const companionSet = new Set(Array.isArray(an.companionSurface) ? an.companionSurface : []);
+      const needsReflexive = /\bsich\b/i.test(rektionStr);
+      if (needsReflexive) {
+        const sentTokens = tokenizeGermanSentence(sel.sentence || '');
+        const sichTok = sentTokens.find(t => t.type === 'word' && normalizeGerman(t.text) === 'sich');
+        if (sichTok) companionSet.add(sichTok.text);
+      }
+      const prepMatch = rektionStr.match(/(?<!\p{L})(an|auf|aus|bei|für|gegen|in|mit|nach|über|um|unter|von|vor|zu)(?!\p{L})/iu);
+      if (prepMatch) {
+        const prepLower = prepMatch[1].toLowerCase();
+        const sentTokens = tokenizeGermanSentence(sel.sentence || '');
+        const prepTok = sentTokens.find(t => t.type === 'word' && normalizeGerman(t.text) === prepLower);
+        if (prepTok) companionSet.add(prepTok.text);
+      }
+
+      let resolvedBaseForm = an.baseForm || sel.word;
+      if (needsReflexive && !/\bsich\b/i.test(resolvedBaseForm)) {
+        resolvedBaseForm = `sich ${resolvedBaseForm}`;
+      }
+
       const entry = {
         occId: sel.occId,
         textId: sel.textId,
@@ -3196,16 +3219,16 @@ Return ONLY valid JSON: {"georgianTranslation": "..."}`;
         endTokenIdx: sel.endTokenIdx,
         isPhrase: !!sel.isPhrase,
         word: sel.word,
-        baseForm: an.baseForm || sel.word,
+        baseForm: resolvedBaseForm,
         article: an.article || '',
         partOfSpeech: an.partOfSpeech || '',
-        rektion: an.rektion || '',
+        rektion: rektionStr,
         georgianMeaning: an.georgianMeaning || '',
         sentence: sel.sentence,
         sentenceTranslation: an.sentenceTranslation || '',
         grammarNote: an.grammarNote || '',
         synonyms: Array.isArray(an.synonyms) ? an.synonyms : [],
-        companionSurface: Array.isArray(an.companionSurface) ? an.companionSurface : [],
+        companionSurface: Array.from(companionSet),
         color,
         updatedAt: Date.now()
       };
@@ -3316,6 +3339,7 @@ Return ONLY valid JSON: {"georgianTranslation": "..."}`;
               <div class="flex items-center gap-1.5 flex-wrap">
                 ${statusBadge[w.color] || ''}
                 <span class="font-bold font-serif text-sm text-slate-900">${escapeHtml(w.baseForm || w.word)}</span>
+                ${w.rektion ? `<span class="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-sky-100 text-sky-800">${escapeHtml(w.rektion)}</span>` : ''}
               </div>
               <div class="text-sm font-bold text-indigo-950 mt-1">${escapeHtml(w.georgianMeaning)}</div>
             </div>

@@ -2929,6 +2929,53 @@ Return ONLY valid JSON (all explanations in natural Georgian):
       }
     }
 
+    function closePopover() {
+      const pop = document.getElementById('wordPopover');
+      if (pop) {
+        pop.classList.remove('popover-visible');
+        pop.classList.add('popover-hidden');
+      }
+      clearActiveWordHighlights();
+      state.activeSelection = null;
+      state.currentAnalysis = null;
+    }
+
+    function togglePopoverGrammar() {
+      const panel = document.getElementById('popGrammarPanel');
+      const chev = document.getElementById('popGrammarChevron');
+      if (!panel) return;
+      const isHidden = panel.classList.contains('hidden');
+      panel.classList.toggle('hidden', !isHidden);
+      if (chev) chev.textContent = isHidden ? '▴' : '▾';
+    }
+
+    async function forceReanalyzeCurrentWord() {
+      if (!state.activeSelection) return;
+      if (getConfiguredGeminiKeys().length === 0) {
+        openApiModal();
+        return;
+      }
+      if (state.activeSelection.isPhrase) {
+        const cleanSent = cleanSentenceKey(state.activeSelection.sentence);
+        const cacheKey = `${normalizeGerman(state.activeSelection.word)}::${cleanSent}`;
+        delete state.aiCache[cacheKey];
+        delete state.aiCache[`__sent__::${cleanSent}`];
+        const popRect = document.getElementById('wordPopover').getBoundingClientRect();
+        await openPhraseAnalysis(
+          state.activeSelection.word,
+          state.activeSelection.sentence,
+          state.activeSelection.sentenceIdx,
+          state.activeSelection.startTokenIdx,
+          state.activeSelection.endTokenIdx,
+          popRect,
+          true
+        );
+      } else {
+        const tok = document.querySelector(`.word-token[data-occ-id="${CSS.escape(state.activeSelection.occId)}"]`);
+        if (tok) await openWordAnalysis(tok, true);
+      }
+    }
+
     function pronounceWord() {
       let text = '';
       if (state.activeSelection && state.activeSelection.isPhrase) {
